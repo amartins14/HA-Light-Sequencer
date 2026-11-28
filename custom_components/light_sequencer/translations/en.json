@@ -1,0 +1,48 @@
+{
+  "title": "Light Sequencer",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Light Sequencer",
+        "description": "Adds a Sequences panel to the sidebar for building light sequences for lights, light groups, rooms, room groups and the whole house, and a Sequences section to every light's popup."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Light Sequencer is already set up."
+    }
+  },
+  "services": {
+    "start": {
+      "name": "Start sequence",
+      "description": "Starts a sequence as the user who calls it. Lights it covers stop any other sequence first.",
+      "fields": {
+        "sequence_id": {
+          "name": "Sequence ID",
+          "description": "The sequence to start, as shown in the Sequences panel."
+        },
+        "entity_id": {
+          "name": "Lights",
+          "description": "For a light sequence: the lights to play it on. Defaults to its paired lights."
+        }
+      }
+    },
+    "stop": {
+      "name": "Stop sequence",
+      "description": "Stops sequences and puts their lights back as they were. With nothing given, stops everything.",
+      "fields": {
+        "run_id": {
+          "name": "Run ID",
+          "description": "One playing run, from a select entity's run_id attribute."
+        },
+        "sequence_id": {
+          "name": "Sequence ID",
+          "description": "Stops every run of this sequence."
+        },
+        "entity_id": {
+          "name": "Lights",
+          "description": "Stops whatever plays on these lights (only on these lights)."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+start:
+  fields:
+    sequence_id:
+      required: true
+      example: "rs_1a2b3c4d5e"
+      selector:
+        text:
+    entity_id:
+      example: "light.living_room"
+      selector:
+        entity:
+          domain: light
+          multiple: true
+stop:
+  fields:
+    run_id:
+      selector:
+        text:
+    sequence_id:
+      selector:
+        text:
+    entity_id:
+      selector:
+        entity:
+          domain: light
+          multiple: true

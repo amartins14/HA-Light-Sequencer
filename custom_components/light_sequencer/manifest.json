@@ -1,0 +1,22 @@
+{
+  "domain": "light_sequencer",
+  "name": "Light Sequencer",
+  "codeowners": [
+    "@amartins14"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "light",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/amartins14/HA-Light-Sequencer",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/amartins14/HA-Light-Sequencer/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
