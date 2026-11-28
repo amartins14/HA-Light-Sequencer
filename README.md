@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.3.0-18BCF2?style=for-the-badge" alt="Version 0.3.0">
+  <img src="https://img.shields.io/badge/version-0.4.0-18BCF2?style=for-the-badge" alt="Version 0.4.0">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -20,7 +20,7 @@
 
 Light effects and sequences for Home Assistant at five nested levels: **light**, **light group**, **room**, **room group** and **house**. Home Assistant plays them itself. You build them in a **Sequences** sidebar panel and start them from each light's own popup.
 
-- **Light sequence:** one of eight [effects](#effects): your own colours on a timeline (*Flow*), or a colour loop, breathe, candle, twinkle, sunrise, strobe or one of the light's built-in effects.
+- **Light sequence:** one of eight [effects](#effects): your own colours one after another (*Flow*), or a colour loop, breathe, candle, twinkle, sunrise, strobe or one of the light's built-in effects.
 - **Light group:** a set of lights. A group sequence plays one light sequence on every member, either in sync or staggered by an offset for chase effects.
 - **Room** (a Home Assistant area): a room sequence picks a sequence for each light and light group in the room.
 - **Room group:** groups of rooms you define, plus every Home Assistant floor as a ready-made group. A room group sequence picks a room sequence per room.
@@ -28,7 +28,7 @@ Light effects and sequences for Home Assistant at five nested levels: **light**,
 
 Where two parts of one sequence cover the same light, the more specific choice wins: a light's own choice beats its group's, and a room's beats its room group's.
 
-> Status: early (0.3). The editors use Home Assistant's own colour wheel, colour temperature slider and pickers. Each light sequence shows a live preview while you edit it.
+> Status: early (0.4). Every colour setting takes a colour (Home Assistant's colour wheel) or a white (its colour temperature slider), with quick picks of both. Each light sequence shows a live preview while you edit it.
 
 ## Install
 
@@ -45,7 +45,7 @@ Requires Home Assistant **2026.10** or newer.
 The left side is a tree: **Light sequences** (all of them), then **House** → room groups and floors → rooms → light groups → lights. Pick a node to see its sequences, play or stop them, edit them, or create new ones.
 
 A typical build, bottom-up:
-1. **Light sequences:** create one and pick its [effect](#effects), for example a colour loop or your own colours on a timeline. Pair it with lights to offer it only there, or leave it unpaired to offer it on every light.
+1. **Light sequences:** create one and pick its [effect](#effects), for example a colour loop or your own colours one after another. Pair it with lights to offer it only there, or leave it unpaired to offer it on every light.
 2. **A room → New light group:** add the members. Their order is the chase order.
 3. **The group → New sequence:** pick the light sequence, then *in sync* or *staggered* with an offset.
 4. **The room → New sequence:** choose a sequence for each group and light.
@@ -58,12 +58,12 @@ An item that another sequence still uses can't be deleted. The panel names what 
 
 | Effect | What it does | Settings |
 | --- | --- | --- |
-| **Flow** | Your own colours over time, on a timeline. Click the bar to add a point, drag a point to move it, and drag the small handle after it to hold its colour. The light fades from point to point. A second lane sets each point's brightness. | Each point: colour (wheel), white (colour temperature), brightness only or off; fade-in and hold. Loop, and what happens at the end. |
-| **Colour loop** | Goes round the colour wheel. | Time per round, direction, saturation, brightness. |
+| **Flow** | Your own colours, one after another. Each one is a card: pick a card to change it, and *Add colour* adds one. A bar above shows the whole sequence over time. The light fades into each colour, stays, then fades into the next. | Each colour: a colour, a white, brightness only or off; brightness, fade and stay. The same fade and stay for all at once. Repeat, and what happens at the end. |
+| **Colour loop** | Goes round the colour wheel, or through your own colours and whites in order. | Which colours, time per round, direction, saturation, brightness. |
 | **Breathe** | Brightness rises and falls on one colour. | Colour, lowest and highest brightness, time per breath. |
-| **Candle** | Warm, random flicker. Each light flickers on its own. | Candle or fire, brightness, flicker strength, time per flicker. |
+| **Candle** | Random flicker around a colour or a white. Each light flickers on its own. | Candle (gentle) or fire (lively), the colour or white, brightness, flicker strength, time per flicker. |
 | **Twinkle** | Each light changes to another colour from a palette at random moments. | Palette (up to 12 colours), time between changes, fade, brightness range. |
-| **Sunrise** | One long change from deep red to bright cool white, or back down and off (sunset). Plays once. | Sunrise or sunset, duration, brightness. |
+| **Sunrise** | One long change from dim to bright (sunrise), or bright to dim and then off (sunset). Plays once. By default red to white, passing through orange and amber. | Sunrise or sunset, duration, brightness, the start and end colour or white (two whites make a plain white wake-up light). |
 | **Strobe** | Flashes a colour a few times, then puts the lights back. Made for doorbells and alerts. | Colour, brightness, flashes, on and off time (0.3 s at least). |
 | **Built-in effect** | Starts an effect the light has itself (Hue, WLED, LIFX, Govee and others), from its effect list. | Effect, brightness, duration (or until stopped). |
 

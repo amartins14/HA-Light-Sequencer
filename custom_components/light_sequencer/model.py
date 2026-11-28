@@ -17,6 +17,7 @@ A plan maps entity_id → (light sequence, start offset). Where two parts of one
 the same light, the more specific part wins: a light over its group, a room over its room group.
 """
 from dataclasses import dataclass, field
+import colorsys
 import math
 import re
 import uuid
@@ -144,6 +145,10 @@ EFFECTS = ("flow", "color_loop", "breathe", "candle", "twinkle", "sunrise", "str
 CONTINUOUS = ("color_loop", "breathe", "candle", "twinkle")  # Play until stopped.
 MIN_COMMAND_SECONDS = 0.3  # The fastest a generated effect sends a light a command.
 MAX_COLORS = 12
+DEFAULT_LOOP_COLORS = [{"mode": "hs", "hs": [0, 100]}, {"mode": "hs", "hs": [120, 100]}, {"mode": "hs", "hs": [240, 100]}]
+CANDLE_COLORS = {"candle": {"mode": "hs", "hs": [29, 92]}, "fire": {"mode": "hs", "hs": [16, 100]}}
+SUNRISE_RED = {"mode": "hs", "hs": [0, 100]}
+SUNRISE_WHITE = {"mode": "color_temp", "kelvin": 4000}
 
 
 def _color(value, what):
@@ -159,6 +164,41 @@ def _color(value, what):
                                  float(_number(hs[1], f"{what} saturation", 0, 100))]}
 
 
+def _colors(value, default, least=1):
+    colors = default if value is None else value
+    if not isinstance(colors, list) or len(colors) < least:
+        raise SequenceError(f"Add at least {least} colour{'s' if least > 1 else ''}.")
+    if len(colors) > MAX_COLORS:
+        raise SequenceError(f"Use at most {MAX_COLORS} colours.")
+    return [_color(c, f"Colour {i + 1}") for i, c in enumerate(colors)]
+
+
+def kelvin_hs(kelvin):
+    """Roughly the hue and saturation of a white of `kelvin` (Tanner Helland's fit)."""
+    t = max(1000, min(40000, kelvin)) / 100
+    red = 255 if t <= 66 else 329.7 * (t - 60) ** -0.1332
+    green = 99.47 * math.log(t) - 161.12 if t <= 66 else 288.12 * (t - 60) ** -0.0755
+    blue = 255 if t >= 66 else (0 if t <= 19 else 138.52 * math.log(t - 10) - 305.04)
+    h, s, _v = colorsys.rgb_to_hsv(*(max(0, min(255, c)) / 255 for c in (red, green, blue)))
+    return [round(h * 360, 1), round(s * 100, 1)]
+
+
+def _as_hs(color):
+    return list(color["hs"]) if color["mode"] == "hs" else kelvin_hs(color["kelvin"])
+
+
+def _blend(a, b, k):
+    """The colour `k` (0-1) of the way from colour `a` to `b`: kelvin between two whites,
+    otherwise hue (the short way round) and saturation."""
+    if k >= 1:
+        return dict(b)
+    if a["mode"] == b["mode"] == "color_temp":
+        return {"mode": "color_temp", "kelvin": int(round(a["kelvin"] + (b["kelvin"] - a["kelvin"]) * k))}
+    (ha, sa), (hb, sb) = _as_hs(a), _as_hs(b)
+    turn = (hb - ha + 180) % 360 - 180
+    return {"mode": "hs", "hs": [round((ha + turn * k) % 360, 1), round(sa + (sb - sa) * k, 1)]}
+
+
 def _param(params, key, default, what, low, high, integer=False):
     value = _number(params.get(key, default), what, low, high)
     return int(round(value)) if integer else float(value)
@@ -171,10 +211,14 @@ def clean_params(effect, params):
         direction = p.get("direction", "forward")
         if direction not in ("forward", "reverse"):
             raise SequenceError("Direction is forward or reverse.")
+        source = p.get("source", "wheel")
+        if source not in ("wheel", "colors"):
+            raise SequenceError("Go round the colour wheel or through your own colours.")
         return {"period": _param(p, "period", 30, "Time per round", 3, 3600),
                 "saturation": _param(p, "saturation", 100, "Saturation", 0, 100, True),
                 "brightness": _param(p, "brightness", 100, "Brightness", 1, 100, True),
-                "direction": direction}
+                "direction": direction, "source": source,
+                "colors": _colors(p.get("colors"), DEFAULT_LOOP_COLORS, 2 if source == "colors" else 1)}
     if effect == "breathe":
         clean = {"color": _color(p.get("color", {"mode": "hs", "hs": [30, 100]}), "Colour"),
                  "low": _param(p, "low", 10, "Lowest brightness", 1, 100, True),
@@ -187,16 +231,12 @@ def clean_params(effect, params):
         tone = p.get("tone", "candle")
         if tone not in ("candle", "fire"):
             raise SequenceError("Tone is candle or fire.")
-        return {"tone": tone, "brightness": _param(p, "brightness", 60, "Brightness", 1, 100, True),
+        return {"tone": tone, "color": _color(p.get("color", CANDLE_COLORS[tone]), "Colour"),
+                "brightness": _param(p, "brightness", 60, "Brightness", 1, 100, True),
                 "flicker": _param(p, "flicker", 40, "Flicker strength", 0, 100, True),
                 "speed": _param(p, "speed", 1, "Time per flicker", 0.4, 10)}
     if effect == "twinkle":
-        colors = p.get("colors", [{"mode": "hs", "hs": [0, 100]}, {"mode": "hs", "hs": [230, 100]}])
-        if not isinstance(colors, list) or not colors:
-            raise SequenceError("Add at least one colour.")
-        if len(colors) > MAX_COLORS:
-            raise SequenceError(f"Use at most {MAX_COLORS} colours.")
-        clean = {"colors": [_color(c, f"Colour {i + 1}") for i, c in enumerate(colors)],
+        clean = {"colors": _colors(p.get("colors"), [{"mode": "hs", "hs": [0, 100]}, {"mode": "hs", "hs": [230, 100]}]),
                  "interval": _param(p, "interval", 4, "Time between changes", 1, 3600),
                  "fade": _param(p, "fade", 1.5, "Fade", 0, 60),
                  "low": _param(p, "low", 60, "Lowest brightness", 1, 100, True),
@@ -208,8 +248,10 @@ def clean_params(effect, params):
         direction = p.get("direction", "sunrise")
         if direction not in ("sunrise", "sunset"):
             raise SequenceError("Pick sunrise or sunset.")
+        start, end = (SUNRISE_RED, SUNRISE_WHITE) if direction == "sunrise" else (SUNRISE_WHITE, SUNRISE_RED)
         return {"direction": direction, "duration": _param(p, "duration", 1800, "Duration", 10, 4 * 3600),
-                "brightness": _param(p, "brightness", 100, "Brightness", 1, 100, True)}
+                "brightness": _param(p, "brightness", 100, "Brightness", 1, 100, True),
+                "start": _color(p.get("start", start), "Start colour"), "end": _color(p.get("end", end), "End colour")}
     if effect == "strobe":
         return {"color": _color(p.get("color", {"mode": "hs", "hs": [0, 100]}), "Colour"),
                 "brightness": _param(p, "brightness", 100, "Brightness", 1, 100, True),
@@ -265,6 +307,9 @@ def _flow(sequence, phase):
 
 
 def _color_loop(p, phase):
+    if p.get("source") == "colors":
+        yield from _color_list_loop(p, phase)
+        return
     rounds = max(6, min(36, int(p["period"])))  # About one command a second, never coarser than 60°.
     seconds = p["period"] / rounds
     direction = 1 if p["direction"] == "forward" else -1
@@ -274,6 +319,17 @@ def _color_loop(p, phase):
         yield _step({"mode": "hs", "hs": [round(hue % 360, 1), p["saturation"]]}, p["brightness"], transition, 0)
         hue += direction * 360.0 / rounds
         transition = seconds
+
+
+def _color_list_loop(p, phase):
+    """Your own colours in order, fading from each to the next."""
+    colors = p["colors"] if p["direction"] == "forward" else list(reversed(p["colors"]))
+    seconds = max(MIN_COMMAND_SECONDS, p["period"] / len(colors))
+    index = int(phase // seconds) % len(colors)
+    yield _step(colors[index], p["brightness"], min(1.0, seconds), 0)
+    while True:
+        index = (index + 1) % len(colors)
+        yield _step(colors[index], p["brightness"], seconds, 0)
 
 
 def _breathe(p, phase):
@@ -287,16 +343,25 @@ def _breathe(p, phase):
 
 def _candle(p, rng):
     fire = p["tone"] == "fire"
+    base = p.get("color") or CANDLE_COLORS[p["tone"]]
     while True:
         seconds = max(MIN_COMMAND_SECONDS, p["speed"] * rng.uniform(0.5, 1.5))
         dip = p["flicker"] / 100 * rng.random()
         brightness = p["brightness"] * (1 - dip)
         if fire:  # Flames also flare up.
             brightness += p["brightness"] * 0.3 * p["flicker"] / 100 * rng.random()
-        hue = rng.uniform(2, 30) if fire else rng.uniform(24, 34)
-        saturation = 100 if fire else rng.uniform(85, 100)
+        if base["mode"] == "color_temp":  # A white flickers a little warmer and cooler.
+            spread = 300 if fire else 120
+            color = {"mode": "color_temp",
+                     "kelvin": int(max(1000, min(10000, base["kelvin"] + rng.uniform(-spread, spread))))}
+        else:  # A colour flickers round its hue; fire more than a candle.
+            hue, saturation = base["hs"]
+            spread = 14 if fire else 5
+            saturation += rng.uniform(-8, 0) if fire else rng.uniform(-8, 7)
+            color = {"mode": "hs", "hs": [round((hue + rng.uniform(-spread, spread)) % 360, 1),
+                                          round(max(0, min(100, saturation)))]}
         transition = seconds * 0.7
-        yield _step({"mode": "hs", "hs": [round(hue, 1), round(saturation)]}, brightness, transition, seconds - transition)
+        yield _step(color, brightness, transition, seconds - transition)
 
 
 def _twinkle(p, rng):
@@ -310,34 +375,34 @@ def _twinkle(p, rng):
         yield _step(colors[last], rng.uniform(p["low"], p["high"]), transition, seconds - transition)
 
 
-SUNRISE = (  # (fraction of the time, colour, fraction of the brightness)
-    (0.0, {"mode": "hs", "hs": [0, 100]}, 0.01),
-    (0.25, {"mode": "hs", "hs": [12, 100]}, 0.08),
-    (0.5, {"mode": "hs", "hs": [28, 90]}, 0.3),
-    (0.75, {"mode": "color_temp", "kelvin": 2700}, 0.65),
-    (1.0, {"mode": "color_temp", "kelvin": 4000}, 1.0),
-)
+SUNRISE = ((0.0, 0.01), (0.25, 0.08), (0.5, 0.3), (0.75, 0.65), (1.0, 1.0))  # (time, brightness) fractions
 CHUNK_SECONDS = 120  # Long fades are sent in pieces, so lights that cap transitions still follow.
+AMBER = {"mode": "color_temp", "kelvin": 2000}  # Where colours meet whites on the way.
 
 
-def _mix(a, b, k):
-    if a["mode"] == b["mode"] == "hs":
-        return {"mode": "hs", "hs": [round(a["hs"][0] + (b["hs"][0] - a["hs"][0]) * k, 1),
-                                     round(a["hs"][1] + (b["hs"][1] - a["hs"][1]) * k, 1)]}
-    if a["mode"] == b["mode"] == "color_temp":
-        return {"mode": "color_temp", "kelvin": int(round(a["kelvin"] + (b["kelvin"] - a["kelvin"]) * k))}
-    return b
+def sunrise_color(start, end, k):
+    """The colour `k` (0-1) of the way through a sunrise or sunset. Between a colour and a white
+    it passes through deep amber, so red to white goes red, orange, warm white, white."""
+    if start["mode"] == end["mode"]:
+        return _blend(start, end, k)
+    if start["mode"] == "hs":  # Colour to white: colours for 60 %, then whites.
+        return _blend(start, AMBER, k / 0.6) if k < 0.6 else _blend(AMBER, end, (k - 0.6) / 0.4)
+    return _blend(start, AMBER, k / 0.4) if k < 0.4 else _blend(AMBER, end, (k - 0.4) / 0.6)
 
 
 def _sunrise(p):
-    points = list(SUNRISE) if p["direction"] == "sunrise" else [(1 - t, c, b) for t, c, b in reversed(SUNRISE)]
-    yield _step(points[0][1], points[0][2] * p["brightness"], 1.0, 0)
-    for (ta, ca, ba), (tb, cb, bb) in zip(points, points[1:]):
-        seconds = (tb - ta) * p["duration"]
+    start, end = p.get("start", SUNRISE_RED), p.get("end", SUNRISE_WHITE)
+    curve = list(SUNRISE) if p["direction"] == "sunrise" else [(1 - t, b) for t, b in reversed(SUNRISE)]
+    yield _step(dict(start), curve[0][1] * p["brightness"], 1.0, 0)
+    elapsed = 0.0
+    for (ta, ba), (tb, bb) in zip(curve, curve[1:]):
+        seconds = abs(tb - ta) * p["duration"]
         pieces = max(1, math.ceil(seconds / CHUNK_SECONDS))
         for i in range(1, pieces + 1):
             k = i / pieces
-            yield _step(_mix(ca, cb, k), (ba + (bb - ba) * k) * p["brightness"], seconds / pieces, 0)
+            elapsed += seconds / pieces
+            yield _step(sunrise_color(start, end, elapsed / p["duration"]), (ba + (bb - ba) * k) * p["brightness"],
+                        seconds / pieces, 0)
     if p["direction"] == "sunset":
         yield {"mode": "off", "transition": 2.0, "hold": 0.0}
 

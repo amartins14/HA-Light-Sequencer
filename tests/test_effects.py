@@ -144,3 +144,35 @@ def test_sequences_can_be_found_by_name(lib):  # noqa: F811
         lib.lookup("Warm")
     with pytest.raises(SequenceError, match="No sequence"):
         lib.lookup("Nope")
+
+
+def test_color_loop_can_go_through_your_own_colours():
+    whites = [{"mode": "color_temp", "kelvin": 2200}, {"mode": "hs", "hs": [200, 80]}, {"mode": "color_temp", "kelvin": 6500}]
+    sequence = save(model.Library(), "color_loop", {"source": "colors", "colors": whites, "period": 9})
+    steps = take(sequence, 5)
+    assert [s.get("kelvin") or s["hs"][0] for s in steps] == [2200, 200, 6500, 2200, 200]
+    assert [s["transition"] for s in steps[1:]] == [3, 3, 3, 3]
+    assert take(sequence, 1, phase=4)[0]["hs"][0] == 200  # Second colour, part-way.
+    with pytest.raises(SequenceError, match="at least 2"):
+        save(model.Library(), "color_loop", {"source": "colors", "colors": whites[:1]})
+
+
+def test_candle_can_flicker_a_white_or_any_colour():
+    library = model.Library()
+    white = save(library, "candle", {"color": {"mode": "color_temp", "kelvin": 2200}})
+    assert all(s["mode"] == "color_temp" and 2080 <= s["kelvin"] <= 2320 for s in take(white, 100))
+    blue = save(library, "candle", {"tone": "fire", "color": {"mode": "hs", "hs": [240, 100]}})
+    assert all(226 <= s["hs"][0] <= 254 for s in take(blue, 100))
+
+
+def test_sunrise_can_go_between_any_two_colours_or_whites():
+    library = model.Library()
+    whites = take(save(library, "sunrise", {"duration": 600, "start": {"mode": "color_temp", "kelvin": 2000},
+                                            "end": {"mode": "color_temp", "kelvin": 5000}}), 1000)
+    kelvins = [s["kelvin"] for s in whites]
+    assert all(s["mode"] == "color_temp" for s in whites) and kelvins == sorted(kelvins)
+    assert kelvins[0] == 2000 and kelvins[-1] == 5000
+    natural = take(save(library, "sunrise", {"duration": 600}), 1000)
+    hues = [s["hs"][0] for s in natural if s["mode"] == "hs"]
+    assert hues == sorted(hues) and max(hues) <= 35  # Red to orange, then whites.
+    assert model.kelvin_hs(6600)[1] < 5 and 25 <= model.kelvin_hs(2000)[0] <= 35

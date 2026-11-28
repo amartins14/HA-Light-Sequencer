@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 (2026-11-28)
+
+An easier light sequence editor, and whites everywhere.
+
+- **Flow** is now a row of colour cards in order instead of a timeline you drag on. Pick a card to change it, move it earlier or later, duplicate or remove it, and *Add colour* adds one. A bar above shows the whole sequence over time, and *Timing* sets the same fade and stay for every colour at once.
+- **One colour picker everywhere,** with *Colour* and *White* tabs and quick picks of both colours and named whites (candle, warm, soft, neutral, daylight, cool). It names the colour you picked.
+- **Colour loop** can go through your own colours and whites, in order, instead of round the whole wheel.
+- **Candle** flickers around any colour or white you pick; *Candle* and *Fire* set how lively it is.
+- **Sunrise** goes between a start and an end colour or white. Two whites give a plain white wake-up light. A colour and a white pass through amber on the way.
+- Settings are grouped into boxes (*Colours*, *Speed and brightness*, and so on).
+
 ## 0.3.0 (2026-11-28)
 
 Effects, a timeline editor and system sequences.

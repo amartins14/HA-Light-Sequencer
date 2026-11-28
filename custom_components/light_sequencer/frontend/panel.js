@@ -5,13 +5,15 @@ const LEVEL = {library: 'Light sequences', light: 'Light', group: 'Light group',
   room_group: 'Room group', house: 'House'};
 const COLLECTION = {library: 'light_sequences', light: 'light_sequences', group: 'group_sequences',
   room: 'room_sequences', room_group: 'room_group_sequences', house: 'house_sequences'};
-const STEP_MODES = [['hs', 'Color', 'palette'], ['color_temp', 'White', 'thermometer'],
+const STEP_MODES = [['hs', 'Colour', 'palette'], ['color_temp', 'White', 'thermometer'],
   ['brightness', 'Brightness', 'brightness'], ['off', 'Off', 'power']];
 const PRESETS = [['Red', 0, 100], ['Orange', 30, 100], ['Yellow', 55, 100], ['Green', 120, 100], ['Cyan', 180, 100],
-  ['Blue', 230, 100], ['Purple', 275, 100], ['Pink', 320, 80], ['Warm glow', 35, 60], ['White', 0, 0]];
+  ['Blue', 230, 100], ['Purple', 275, 100], ['Pink', 320, 80]];
+const WHITES = [['Candle', 2200], ['Warm', 2700], ['Soft', 3000], ['Neutral', 4000], ['Daylight', 5000], ['Cool', 6500]];
 const WHEEL = 'ha-hs-color-picker';
 const ICONS = {
   chevron: 'M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z',
+  left: 'M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z',
   down: 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
   play: 'M8,5.14V19.14L19,12.14L8,5.14Z',
   stop: 'M18,18H6V6H18V18Z',
@@ -106,6 +108,7 @@ ha-selector{display:block}
 .controls{display:flex;flex-direction:column;gap:16px;min-width:0}
 .timing{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .color{display:flex;flex-direction:column;align-items:center;gap:12px;width:220px}
+.chooser .modes{margin-top:8px}
 .color ha-hs-color-picker{display:block;width:220px;height:220px}
 .color ha-selector{width:100%}
 .presets{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
@@ -125,29 +128,40 @@ ha-selector{display:block}
 .preview-label{font-size:13px;color:var(--secondary-text-color)}
 .preview{display:flex;flex-wrap:wrap;gap:10px}
 .lamp{width:26px;height:26px;border-radius:50%;background:#1c1c1c;border:1px solid var(--divider-color,rgba(127,127,127,.3))}
-.timeline{margin-top:4px;user-select:none;-webkit-user-select:none}
-.tl-label{font-size:12px;color:var(--secondary-text-color);margin:12px 0 4px}
-.tl-bar{position:relative;height:48px;border-radius:10px;cursor:copy;touch-action:none;
-  border:1px solid var(--divider-color,rgba(127,127,127,.3));background-color:var(--secondary-background-color)}
-.tl-point{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;padding:0;cursor:grab;
-  touch-action:none;border:2px solid var(--card-background-color,#fff);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
-.tl-point.on{width:30px;height:30px;margin:-15px 0 0 -15px;border-color:var(--primary-text-color)}
-.tl-point:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
-.tl-hold{position:absolute;bottom:-8px;width:10px;height:16px;margin-left:-5px;border-radius:4px;cursor:ew-resize;
-  touch-action:none;background:var(--primary-text-color);opacity:.55}
-.tl-hold:hover{opacity:.9}
-.tl-lane{position:relative;height:64px;border-radius:10px;border:1px solid var(--divider-color,rgba(127,127,127,.3));
-  background:var(--secondary-background-color)}
-.tl-lane svg{position:absolute;inset:0;width:100%;height:100%}
-.tl-line{fill:none;stroke:var(--primary-color);stroke-width:2;vector-effect:non-scaling-stroke}
-.tl-dot{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;cursor:ns-resize;touch-action:none;
-  background:var(--primary-color);border:2px solid var(--card-background-color,#fff)}
-.tl-dot.on{width:18px;height:18px;margin:-9px 0 0 -9px}
-.tl-ticks{position:relative;height:20px;margin-top:4px;font-size:11px;color:var(--secondary-text-color)}
-.tl-ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
-.tl-ticks span:first-child{transform:none}
-.tl-ticks span:last-child:not(:first-child){transform:translateX(-100%)}
-.point{margin-top:12px;padding:8px 12px 16px;border-radius:12px;border:1px solid var(--divider-color,rgba(127,127,127,.2))}
+h3{font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;margin:0 0 4px;
+  color:var(--secondary-text-color)}
+section.group{margin-top:16px;padding:14px 16px 16px;border-radius:12px;border:1px solid var(--divider-color,rgba(127,127,127,.2))}
+section.group > .fields{margin-top:12px}
+.label-small{font-size:12px;color:var(--secondary-text-color);margin:12px 0 6px}
+.flow-strip{display:flex;height:32px;border-radius:8px;overflow:hidden;margin-top:12px;
+  border:1px solid var(--divider-color,rgba(127,127,127,.3))}
+.flow-strip button{border:0;padding:0;margin:0;min-width:8px;cursor:pointer}
+.flow-strip button + button{border-left:1px solid rgba(0,0,0,.35)}
+.flow-strip button.on{box-shadow:inset 0 0 0 3px var(--primary-text-color)}
+.board{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.pt{display:flex;flex-direction:column;width:116px;padding:0;border-radius:12px;overflow:hidden;cursor:pointer;font:inherit;
+  text-align:left;color:var(--primary-text-color);background:var(--card-background-color);
+  border:1px solid var(--divider-color,rgba(127,127,127,.3))}
+.pt[aria-pressed="true"]{border-color:var(--primary-color);box-shadow:0 0 0 2px var(--primary-color)}
+.pt:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+.pt-color{height:40px;position:relative}
+.pt-num{position:absolute;top:4px;left:6px;font-size:12px;font-weight:600;padding:0 6px;border-radius:8px;
+  background:rgba(0,0,0,.5);color:#fff}
+.pt-name{font-size:13px;font-weight:500;padding:6px 8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-time{font-size:11px;color:var(--secondary-text-color);padding:2px 8px 8px}
+.pt.add{flex-direction:row;align-items:center;justify-content:center;gap:4px;min-height:84px;color:var(--primary-color);
+  border-style:dashed;font-size:14px;font-weight:500}
+.quick{display:flex;flex-direction:column;gap:8px}
+.quick .label-small{margin:0}
+.quick-row{display:flex;flex-wrap:wrap;gap:8px}
+.white{font:inherit;font-size:13px;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px 0 6px;border-radius:16px;
+  cursor:pointer;border:1px solid var(--divider-color,rgba(127,127,127,.3));background:none;color:var(--primary-text-color)}
+.white .dot{width:20px;height:20px;border-radius:50%;border:1px solid rgba(0,0,0,.25)}
+.white.on{border-color:var(--primary-color);background:rgba(var(--rgb-primary-color,3,169,244),.15)}
+.preset.on{box-shadow:0 0 0 2px var(--card-background-color),0 0 0 4px var(--primary-color)}
+.now{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.point{margin-top:16px;padding:8px 12px 16px;border-radius:12px;background:var(--secondary-background-color)}
 .point .timing{margin-top:16px}
 .color-setting{margin-top:16px}
 .palette{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
@@ -264,34 +278,49 @@ function loadWheel(hass) {
 // ---- effects ---------------------------------------------------------------------------------
 // [value, name, icon, what it does]. Defaults match the integration's (model.clean_params).
 const EFFECTS = [
-  ['flow', 'Flow', 'mdi:chart-timeline-variant', 'Your own colours over time'],
-  ['color_loop', 'Colour loop', 'mdi:palette', 'Round the colour wheel'],
+  ['flow', 'Flow', 'mdi:chart-timeline-variant', 'Your own colours, one after another'],
+  ['color_loop', 'Colour loop', 'mdi:palette', 'Round the colour wheel or your colours'],
   ['breathe', 'Breathe', 'mdi:sine-wave', 'Brightness rises and falls'],
-  ['candle', 'Candle', 'mdi:candle', 'Warm, random flicker'],
+  ['candle', 'Candle', 'mdi:candle', 'Random flicker, warm or any colour'],
   ['twinkle', 'Twinkle', 'mdi:shimmer', 'Random colours from a palette'],
   ['sunrise', 'Sunrise', 'mdi:weather-sunset-up', 'Slow wake-up or wind-down'],
   ['strobe', 'Strobe', 'mdi:alarm-light-outline', 'Flashes, then puts lights back'],
   ['native', 'Built-in effect', 'mdi:lightbulb-auto-outline', 'The light’s own effects'],
 ];
 const EFFECT_NAME = Object.fromEntries(EFFECTS.map(([value, name]) => [value, name]));
+const RED = {mode: 'hs', hs: [0, 100]};
+const CANDLE_COLORS = {candle: {mode: 'hs', hs: [29, 92]}, fire: {mode: 'hs', hs: [16, 100]}};
+const DAYLIGHT = {mode: 'color_temp', kelvin: 4000};
 const EFFECT_DEFAULTS = {
   flow: {},
-  color_loop: {period: 30, saturation: 100, brightness: 100, direction: 'forward'},
+  color_loop: {period: 30, saturation: 100, brightness: 100, direction: 'forward', source: 'wheel',
+    colors: [RED, {mode: 'hs', hs: [120, 100]}, {mode: 'hs', hs: [240, 100]}]},
   breathe: {color: {mode: 'hs', hs: [30, 100]}, low: 10, high: 100, period: 6},
-  candle: {tone: 'candle', brightness: 60, flicker: 40, speed: 1},
-  twinkle: {colors: [{mode: 'hs', hs: [0, 100]}, {mode: 'hs', hs: [230, 100]}, {mode: 'hs', hs: [45, 100]}],
+  candle: {tone: 'candle', color: CANDLE_COLORS.candle, brightness: 60, flicker: 40, speed: 1},
+  twinkle: {colors: [RED, {mode: 'hs', hs: [230, 100]}, {mode: 'hs', hs: [45, 100]}],
     interval: 4, fade: 1.5, low: 60, high: 100},
-  sunrise: {direction: 'sunrise', duration: 1800, brightness: 100},
-  strobe: {color: {mode: 'hs', hs: [0, 100]}, brightness: 100, flashes: 5, on: 0.5, off: 0.5},
+  sunrise: {direction: 'sunrise', duration: 1800, brightness: 100, start: RED, end: DAYLIGHT},
+  strobe: {color: RED, brightness: 100, flashes: 5, on: 0.5, off: 0.5},
   native: {effect: '', brightness: null, duration: 0},
 };
+// An effect's settings with every default filled in; older saved sequences lack some.
+function withDefaults(effect, params = {}) {
+  const p = {...clone(EFFECT_DEFAULTS[effect] || {}), ...clone(params || {})};
+  if (effect === 'candle' && !params?.color) p.color = clone(CANDLE_COLORS[p.tone] || CANDLE_COLORS.candle);
+  if (effect === 'sunrise' && p.direction === 'sunset') {
+    if (!params?.start) p.start = clone(DAYLIGHT);
+    if (!params?.end) p.end = clone(RED);
+  }
+  return p;
+}
 const COLOR_MODES = STEP_MODES.slice(0, 2);
 const DEFAULT_STEPS = [{mode: 'hs', hs: [30, 100], brightness: 100, transition: 1, hold: 1},
   {mode: 'hs', hs: [280, 100], brightness: 100, transition: 1, hold: 1}];
-const FADE_IN = 'rgb(60,60,60)'; // What a light fades in from, on the timeline.
-const SUNRISE_PATH = [[0, {mode: 'hs', hs: [0, 100]}, 0.01], [0.25, {mode: 'hs', hs: [12, 100]}, 0.08],
-  [0.5, {mode: 'hs', hs: [28, 90]}, 0.3], [0.75, {mode: 'color_temp', kelvin: 2700}, 0.65],
-  [1, {mode: 'color_temp', kelvin: 4000}, 1]];
+const FADE_IN = 'rgb(60,60,60)'; // What a light fades in from, on the strip.
+const SUNRISE_CURVE = [[0, 0.01], [0.25, 0.08], [0.5, 0.3], [0.75, 0.65], [1, 1]];
+const HUE_NAMES = [[0, 'Red'], [18, 'Red-orange'], [32, 'Orange'], [48, 'Amber'], [58, 'Yellow'], [90, 'Lime'],
+  [120, 'Green'], [160, 'Teal'], [185, 'Cyan'], [210, 'Sky blue'], [235, 'Blue'], [260, 'Indigo'], [280, 'Purple'],
+  [305, 'Magenta'], [335, 'Pink'], [360, 'Red']];
 
 function haIcon(name) {
   const node = document.createElement('ha-icon');
@@ -304,13 +333,12 @@ const round1 = x => Math.round(x * 10) / 10;
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 
 // Roughly how a white of `k` kelvin looks: amber at 2000 K, neutral near 6500 K, bluish above.
-function kelvinRgb(k) {
-  if (k <= 6500) {
-    const t = clamp((k - 1800) / 4700, 0, 1);
-    return [255, 150 + 105 * t, 70 + 185 * t];
-  }
-  const u = clamp((k - 6500) / 3500, 0, 1);
-  return [255 - 50 * u, 255 - 25 * u, 255];
+function kelvinRgb(k) { // Tanner Helland's fit, as model.kelvin_hs.
+  const t = clamp(k, 1000, 40000) / 100;
+  const red = t <= 66 ? 255 : 329.7 * (t - 60) ** -0.1332;
+  const green = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * (t - 60) ** -0.0755;
+  const blue = t >= 66 ? 255 : (t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04);
+  return [red, green, blue].map(c => clamp(c, 0, 255));
 }
 
 // The colour a step or colour setting shows; `dim` darkens it by its brightness.
@@ -319,16 +347,44 @@ function stepRgb(step, dim = true) {
   let rgb = [240, 214, 170];
   if (step.mode === 'hs') rgb = hsToRgb(step.hs || [0, 0]);
   else if (step.mode === 'color_temp') rgb = kelvinRgb(step.kelvin || 3000);
+  else if (step.mode === 'rgb') rgb = step.rgb;
   else if (step.mode === 'effect') rgb = [170, 120, 255];
   const b = dim ? 0.2 + 0.8 * ((step.brightness ?? 100) / 100) : 1;
   return rgb.map(c => Math.round(c * b));
 }
 const css = rgb => `rgb(${rgb.map(Math.round).join(',')})`;
 const pureColor = step => css(stepRgb(step, false));
+const mixRgb = (a, b, k) => a.map((c, i) => c + (b[i] - c) * clamp(k, 0, 1));
 
-// ---- flow timeline -------------------------------------------------------------------------
-// A step fades in over `transition`, then holds. On the timeline it is a point reached at
-// `arrive`, held until `end`; the next step's fade starts there.
+// A short name for a colour setting or step: "Orange", "Warm white", "Off".
+function describeColor(c) {
+  if (!c) return '';
+  if (c.mode === 'off') return 'Off';
+  if (c.mode === 'brightness') return `Brightness ${c.brightness ?? 100}%`;
+  if (c.mode === 'rgb') return 'Colour';
+  if (c.mode === 'color_temp') {
+    const white = WHITES.find(([, k]) => Math.abs(k - c.kelvin) <= 50);
+    return white ? `${white[0]} white` : `White ${c.kelvin} K`;
+  }
+  const [h, s] = c.hs || [0, 0];
+  if (s < 12) return 'White';
+  const name = HUE_NAMES.reduce((best, n) => (Math.abs(n[0] - h) < Math.abs(best[0] - h) ? n : best))[1];
+  return s < 55 ? `Pale ${name.toLowerCase()}` : name;
+}
+
+// The colour a sunrise or sunset shows `k` (0-1) of the way through, as model.sunrise_color does:
+// between a colour and a white it passes through deep amber.
+function sunriseRgb(start, end, k) {
+  const a = stepRgb(start, false);
+  const b = stepRgb(end, false);
+  if (start.mode === end.mode) return mixRgb(a, b, k);
+  const amber = kelvinRgb(2000);
+  const split = start.mode === 'hs' ? 0.6 : 0.4;
+  return k < split ? mixRgb(a, amber, k / split) : mixRgb(amber, b, (k - split) / (1 - split));
+}
+
+// ---- flow -------------------------------------------------------------------------------------
+// A step fades in over `transition`, then holds for `hold`.
 function flowTimes(steps) {
   let t = 0;
   return steps.map(s => {
@@ -339,79 +395,17 @@ function flowTimes(steps) {
   });
 }
 
-function setTimes(steps, times) {
-  let previous = 0;
-  steps.forEach((s, i) => {
-    s.transition = r2(Math.max(0, times[i].arrive - previous));
-    s.hold = r2(Math.max(0, times[i].end - times[i].arrive));
-    previous = times[i].end;
-  });
-}
-
-function movePoint(steps, i, t) {
-  const times = flowTimes(steps);
-  const start = i ? times[i - 1].end : 0;
-  const point = times[i];
-  const hold = point.end - point.arrive; // The point carries its hold with it.
-  const next = i < times.length - 1 ? times[i + 1].arrive : Infinity;
-  point.arrive = clamp(t, start, next - hold);
-  point.end = point.arrive + hold;
-  setTimes(steps, times);
-}
-
-function moveHoldEnd(steps, i, t) {
-  const times = flowTimes(steps);
-  const next = i < times.length - 1 ? times[i + 1].arrive : 86400;
-  times[i].end = clamp(t, times[i].arrive, next);
-  setTimes(steps, times);
-}
-
-// Adds a point at `t` seconds, splitting the fade or hold there; returns its index.
-function addPoint(steps, t) {
-  const times = flowTimes(steps);
-  const total = times.length ? times[times.length - 1].end : 0;
-  if (t >= total) {
-    steps.push({...clone(steps[steps.length - 1]), transition: r2(Math.max(0.1, t - total)), hold: 0});
-    return steps.length - 1;
-  }
-  for (let i = 0; i < steps.length; i++) {
-    const {arrive, end} = times[i];
-    if (t < arrive) {
-      const start = i ? times[i - 1].end : 0;
-      const point = {...clone(steps[i]), transition: r2(t - start), hold: 0};
-      if (i && steps[i - 1].brightness && steps[i].brightness) {
-        const k = (t - start) / Math.max(0.01, arrive - start);
-        point.brightness = Math.round(steps[i - 1].brightness + (steps[i].brightness - steps[i - 1].brightness) * k);
-      }
-      steps[i].transition = r2(arrive - t);
-      steps.splice(i, 0, point);
-      return i;
-    }
-    if (t <= end) {
-      const point = {...clone(steps[i]), transition: 0, hold: r2(end - t)};
-      steps[i].hold = r2(t - arrive);
-      steps.splice(i + 1, 0, point);
-      return i + 1;
-    }
-  }
-  return steps.length - 1;
-}
-
-function niceStep(span) {
-  return [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200].find(s => span / s <= 8) || 14400;
-}
-
 function flowSummary(item) {
   const times = flowTimes(item.steps);
   const total = times.length ? times[times.length - 1].end : 0;
-  return `${item.steps.length} point${item.steps.length === 1 ? '' : 's'} · ${seconds(total)}${item.loop ? ', then repeats' : ''}`;
+  return `${item.steps.length} colour${item.steps.length === 1 ? '' : 's'} · ${seconds(total)}${item.loop ? ' per round, repeating' : ''}`;
 }
 
 // ---- preview ---------------------------------------------------------------------------------
 // The same effects as the integration plays (model.stream), simplified, for the panel's preview.
 // Long ones (sunrise) are sped up, and ones that end start over after a pause.
 function* previewStream(item, index) {
-  const p = {...EFFECT_DEFAULTS[item.effect || 'flow'], ...(item.params || {})};
+  const p = withDefaults(item.effect || 'flow', item.params);
   const step = (color, brightness, transition, hold) => ({...color, brightness, transition, hold});
   const rand = (low, high) => low + Math.random() * (high - low);
   switch (item.effect || 'flow') {
@@ -424,6 +418,10 @@ function* previewStream(item, index) {
       }
     }
     case 'color_loop': {
+      if (p.source === 'colors' && p.colors.length) {
+        const colors = p.direction === 'reverse' ? p.colors.slice().reverse() : p.colors;
+        for (let i = 0; ; i++) yield step(colors[i % colors.length], p.brightness, p.period / colors.length, 0);
+      }
       const rounds = clamp(Math.floor(p.period), 6, 36);
       for (let hue = 0; ; hue += (p.direction === 'reverse' ? -1 : 1) * 360 / rounds) {
         yield step({mode: 'hs', hs: [((hue % 360) + 360) % 360, p.saturation]}, p.brightness, p.period / rounds, 0);
@@ -438,8 +436,10 @@ function* previewStream(item, index) {
       for (;;) {
         const s = Math.max(0.3, p.speed * rand(0.5, 1.5));
         const fire = p.tone === 'fire';
-        yield step({mode: 'hs', hs: [fire ? rand(2, 30) : rand(24, 34), fire ? 100 : rand(85, 100)]},
-          p.brightness * (1 - (p.flicker / 100) * Math.random()), s * 0.7, s * 0.3);
+        const color = p.color.mode === 'color_temp'
+          ? {mode: 'color_temp', kelvin: p.color.kelvin + rand(-1, 1) * (fire ? 300 : 120)}
+          : {mode: 'hs', hs: [(p.color.hs[0] + rand(-1, 1) * (fire ? 14 : 5) + 360) % 360, clamp(p.color.hs[1] + rand(-8, fire ? 0 : 7), 0, 100)]};
+        yield step(color, p.brightness * (1 - (p.flicker / 100) * Math.random()), s * 0.7, s * 0.3);
       }
     case 'twinkle': {
       let last = -1;
@@ -452,12 +452,19 @@ function* previewStream(item, index) {
       }
     }
     case 'sunrise': {
-      const path = p.direction === 'sunset' ? SUNRISE_PATH.slice().reverse().map(([t, c, b]) => [1 - t, c, b]) : SUNRISE_PATH;
+      const curve = p.direction === 'sunset' ? SUNRISE_CURVE.slice().reverse().map(([t, b]) => [1 - t, b]) : SUNRISE_CURVE;
+      const at = k => ({mode: 'rgb', rgb: sunriseRgb(p.start, p.end, k)});
       for (;;) {
-        yield step(path[0][1], path[0][2] * p.brightness, 0.3, 0.3);
-        for (let i = 1; i < path.length; i++) yield step(path[i][1], path[i][2] * p.brightness, (path[i][0] - path[i - 1][0]) * 8, 0);
+        yield step(at(0), curve[0][1] * p.brightness, 0.3, 0.3);
+        for (let i = 1; i <= 16; i++) {
+          const k = i / 16;
+          const j = curve.findIndex(([t]) => t >= k);
+          const [ta, ba] = curve[Math.max(0, j - 1)];
+          const [tb, bb] = curve[j];
+          yield step(at(k), (ba + (bb - ba) * ((k - ta) / Math.max(0.001, tb - ta))) * p.brightness, 0.5, 0);
+        }
         if (p.direction === 'sunset') yield {mode: 'off', transition: 1, hold: 1.5};
-        else yield step(path[path.length - 1][1], p.brightness, 0, 1.5);
+        else yield step(at(1), p.brightness, 0, 1.5);
       }
     }
     case 'strobe':
@@ -515,14 +522,14 @@ function sampleColors(item) {
 }
 
 function effectSummary(item) {
-  const p = {...EFFECT_DEFAULTS[item.effect], ...(item.params || {})};
+  const p = withDefaults(item.effect, item.params);
   switch (item.effect) {
-    case 'color_loop': return `Colour loop · ${seconds(p.period)} per round`;
-    case 'breathe': return `Breathe · ${seconds(p.period)} per breath`;
-    case 'candle': return `${p.tone === 'fire' ? 'Fire' : 'Candle'} · flicker ${p.flicker}%`;
+    case 'color_loop': return `Colour loop${p.source === 'colors' ? ` · ${p.colors.length} colours` : ''} · ${seconds(p.period)} per round`;
+    case 'breathe': return `Breathe · ${describeColor(p.color)} · ${seconds(p.period)} per breath`;
+    case 'candle': return `${p.tone === 'fire' ? 'Fire' : 'Candle'} · ${describeColor(p.color)} · flicker ${p.flicker}%`;
     case 'twinkle': return `Twinkle · ${p.colors.length} colours, about every ${seconds(p.interval)}`;
-    case 'sunrise': return `${p.direction === 'sunset' ? 'Sunset' : 'Sunrise'} · ${seconds(p.duration)}`;
-    case 'strobe': return `Strobe · ${p.flashes} flash${p.flashes === 1 ? '' : 'es'}, then back`;
+    case 'sunrise': return `${p.direction === 'sunset' ? 'Sunset' : 'Sunrise'} · ${describeColor(p.start)} to ${describeColor(p.end)} · ${seconds(p.duration)}`;
+    case 'strobe': return `Strobe · ${describeColor(p.color)} · ${p.flashes} flash${p.flashes === 1 ? '' : 'es'}, then back`;
     case 'native': return `Built-in effect “${p.effect}”${p.duration ? ` · ${seconds(p.duration)}` : ''}`;
     default: return '';
   }
@@ -920,13 +927,13 @@ class LightSequencerPanel extends HTMLElement {
 
   lightSequenceForm(item) {
     item.effect = item.effect || 'flow';
-    item.params = {...EFFECT_DEFAULTS[item.effect], ...(item.params || {})};
+    item.params = withDefaults(item.effect, item.params);
     const cards = el('div', {class: 'effects', role: 'radiogroup', 'aria-label': 'Effect'}, EFFECTS.map(([value, name, mdi, about]) =>
       el('button', {type: 'button', class: 'effect', role: 'radio', 'aria-checked': String(item.effect === value),
         onclick: () => {
           if (item.effect === value) return;
           item.effect = value;
-          item.params = clone(EFFECT_DEFAULTS[value] || {});
+          item.params = withDefaults(value);
           if (value === 'flow' && !item.steps?.length) item.steps = clone(DEFAULT_STEPS);
           this.render();
         }},
@@ -937,8 +944,8 @@ class LightSequencerPanel extends HTMLElement {
       cards,
       item.effect === 'native' ? null : this.preview(item),
       body,
-      el('h2', {}, 'Paired lights'),
-      this.lightPicker(item.lights, v => { item.lights = v; }, 'Lights',
+      el('h2', {}, 'Lights'),
+      this.lightPicker(item.lights, v => { item.lights = v; }, 'Paired lights',
         'Where this sequence is offered and what Play uses. Leave empty to offer it on every light.'),
     ];
   }
@@ -967,269 +974,301 @@ class LightSequencerPanel extends HTMLElement {
 
   changed() { if (this._restartPreview) this._restartPreview(); }
 
-  // ---- flow: colour points on a timeline ----------------------------------------------------
+  // A titled box of settings.
+  section(title, ...children) {
+    return el('section', {class: 'group'}, el('h3', {}, title), ...children);
+  }
+
+  // ---- flow: your own colours, in order ----------------------------------------------------
   flowEditor(item) {
     if (!item.steps?.length) item.steps = clone(DEFAULT_STEPS);
     const editor = this.editor;
     if (editor.point === undefined || editor.point >= item.steps.length) editor.point = 0;
-    const timeline = el('div', {class: 'timeline'});
+    const strip = el('div', {class: 'flow-strip', role: 'group', 'aria-label': 'The sequence over time'});
+    const board = el('div', {class: 'board'});
     const pointPanel = el('div', {class: 'point'});
     const total = el('span', {class: 'total'});
+    const bulk = el('div', {class: 'fields two'});
     const redraw = () => {
       total.textContent = flowSummary(item);
-      this.drawTimeline(item, timeline, redraw, redrawPoint);
+      this.drawStrip(item, strip, select);
+      this.drawBoard(item, board, select);
       this.changed();
     };
-    const redrawPoint = () => { pointPanel.replaceChildren(...this.pointEditor(item, redraw, redrawPoint)); redraw(); };
-    redrawPoint();
+    const select = i => {
+      editor.point = clamp(i, 0, item.steps.length - 1);
+      pointPanel.replaceChildren(...this.pointEditor(item, redraw, select));
+      bulk.replaceChildren(...this.bulkTiming(item, select));
+      redraw();
+    };
+    select(editor.point);
     return [
-      el('div', {class: 'bar'}, el('h2', {style: 'margin:16px 0 0'}, 'Timeline'), el('span', {class: 'spacer'}), total),
-      el('div', {class: 'note'}, 'Click the bar to add a point. Drag a point to change when it’s reached, and drag the '
-        + 'small handle after it to hold the colour. The light fades from one point to the next.'),
-      timeline,
-      pointPanel,
-      el('div', {class: 'fields two'},
-        this.sel({boolean: {}}, !!item.loop, v => { item.loop = !!v; this.render(); }, {label: 'Loop until stopped'}),
-        item.loop ? null : this.sel({select: {mode: 'dropdown', options: [
-          {value: 'keep', label: 'Keep the last colour'}, {value: 'restore', label: 'Put the lights back'}]}},
-        item.on_finish === 'restore' ? 'restore' : 'keep', v => { item.on_finish = v || 'keep'; },
-        {label: 'When it ends', required: true})),
+      this.section('Colours, in order',
+        el('div', {class: 'note'}, 'The light fades into each colour, stays on it, then fades into the next. '
+          + 'Pick a colour below to change it.'),
+        strip, total, board, pointPanel),
+      this.section('Timing',
+        el('div', {class: 'note'}, 'Set the same fade and stay for every colour at once.'),
+        bulk,
+        el('div', {class: 'fields two'},
+          this.sel({boolean: {}}, !!item.loop, v => { item.loop = !!v; this.render(); }, {label: 'Repeat until stopped'}),
+          item.loop ? null : this.sel({select: {mode: 'dropdown', options: [
+            {value: 'keep', label: 'Stay on the last colour'}, {value: 'restore', label: 'Put the lights back'}]}},
+          item.on_finish === 'restore' ? 'restore' : 'keep', v => { item.on_finish = v || 'keep'; },
+          {label: 'When it ends', required: true}))),
     ];
   }
 
-  drawTimeline(item, box, redraw, redrawPoint) {
-    const editor = this.editor;
-    const times = flowTimes(item.steps);
-    const end = times.length ? times[times.length - 1].end : 0;
-    // The scale stays put while dragging, so the point stays under the pointer.
-    const span = editor.dragSpan || Math.max(4, end * 1.15, end + 2);
-    const pct = t => `${(t / span) * 100}%`;
+  // The whole sequence as one bar, each colour as wide as its time; click a part to pick it.
+  drawStrip(item, box, select) {
     const steps = item.steps;
-    // The colour bar: each point's colour at its arrival, held to its end, fading to the next.
-    const stops = [`${FADE_IN} 0%`];
-    times.forEach(({arrive, end: e}, i) => {
-      const c = pureColor(steps[i]);
-      stops.push(`${c} ${pct(arrive)}`, `${c} ${pct(e)}`);
-    });
-    stops.push(`transparent ${pct(end)}`, 'transparent 100%');
-    const bar = el('div', {class: 'tl-bar', style: `background:linear-gradient(90deg,${stops.join(',')})`,
-      title: 'Click to add a point'});
-    const timeAt = clientX => {
-      // Measure the bar on screen now: dragging redraws it, which replaces this one.
-      const r = (box.querySelector('.tl-bar') || bar).getBoundingClientRect();
-      if (!r.width) return 0;
-      return Math.max(0, Math.round(((clientX - r.left) / r.width) * span * 10) / 10);
-    };
-    bar.addEventListener('pointerdown', event => {
-      if (event.target !== bar) return;
-      editor.point = addPoint(steps, timeAt(event.clientX));
-      redrawPoint();
-    });
-    const drag = (handle, onMove) => handle.addEventListener('pointerdown', event => {
-      event.stopPropagation();
-      event.preventDefault();
-      editor.dragSpan = span;
-      const move = e => { onMove(timeAt(e.clientX)); redraw(); };
-      const up = () => {
-        removeEventListener('pointermove', move);
-        removeEventListener('pointerup', up);
-        editor.dragSpan = null;
-        redrawPoint();
-      };
-      addEventListener('pointermove', move);
-      addEventListener('pointerup', up);
-    });
-    times.forEach(({arrive, end: e}, i) => {
-      const point = el('button', {type: 'button', class: `tl-point${i === editor.point ? ' on' : ''}`,
-        style: `left:${pct(arrive)};background:${pureColor(steps[i])}`,
-        'aria-label': `Point ${i + 1} at ${round1(arrive)} seconds`, title: `${round1(arrive)} s`,
-        onclick: () => { editor.point = i; redrawPoint(); },
-        onkeydown: event => {
-          const delta = {ArrowLeft: -0.1, ArrowRight: 0.1}[event.key];
-          if (delta) { event.preventDefault(); movePoint(steps, i, arrive + delta); redraw(); }
-          if ((event.key === 'Delete' || event.key === 'Backspace') && steps.length > 1) {
-            steps.splice(i, 1); editor.point = Math.max(0, i - 1); redrawPoint();
-          }
-        }});
-      drag(point, t => { editor.point = i; movePoint(steps, i, t); });
-      const holdEnd = el('span', {class: 'tl-hold', style: `left:${pct(e)}`, title: `Hold until ${round1(e)} s`});
-      drag(holdEnd, t => moveHoldEnd(steps, i, t));
-      bar.append(point, holdEnd);
-    });
-    // Brightness lane: one line through every point; drag a dot up or down.
-    const lane = el('div', {class: 'tl-lane'});
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 1000 100');
-    svg.setAttribute('preserveAspectRatio', 'none');
-    const level = s => (s.mode === 'off' ? 0 : s.brightness ?? 100);
-    const xy = [[0, 100 - level(steps[0])]];
-    times.forEach(({arrive, end: e}, i) => xy.push([(arrive / span) * 1000, 100 - level(steps[i])],
-      [(e / span) * 1000, 100 - level(steps[i])]));
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-    line.setAttribute('points', xy.map(p => p.join(',')).join(' '));
-    line.setAttribute('class', 'tl-line');
-    svg.append(line);
-    lane.append(svg);
-    times.forEach(({arrive}, i) => {
-      if (steps[i].mode === 'off') return;
-      const dot = el('span', {class: `tl-dot${i === editor.point ? ' on' : ''}`,
-        style: `left:${pct(arrive)};top:${100 - level(steps[i])}%`, title: `Brightness ${level(steps[i])}%`});
-      dot.addEventListener('pointerdown', event => {
-        event.preventDefault();
-        editor.point = i;
-        const r = lane.getBoundingClientRect();
-        const move = e => {
-          steps[i].brightness = Math.max(1, Math.min(100, Math.round(100 - ((e.clientY - r.top) / r.height) * 100)));
-          redraw();
-        };
-        const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); redrawPoint(); };
-        addEventListener('pointermove', move);
-        addEventListener('pointerup', up);
-      });
-      lane.append(dot);
-    });
-    const ticks = el('div', {class: 'tl-ticks'});
-    const every = niceStep(span);
-    for (let t = 0; t <= span + 1e-9; t += every) ticks.append(el('span', {style: `left:${pct(t)}`}, seconds(t)));
-    box.replaceChildren(el('div', {class: 'tl-label'}, 'Colour'), bar, el('div', {class: 'tl-label'}, 'Brightness'), lane, ticks);
+    box.replaceChildren(...steps.map((s, i) => {
+      const time = (Number(s.transition) || 0) + (Number(s.hold) || 0);
+      const before = i ? css(stepRgb(steps[i - 1])) : (item.loop ? css(stepRgb(steps[steps.length - 1])) : FADE_IN);
+      const fade = time ? Math.round(((Number(s.transition) || 0) / time) * 100) : 0;
+      const color = css(stepRgb(s));
+      return el('button', {type: 'button', class: i === this.editor.point ? 'on' : '',
+        style: `flex:${Math.max(0.15, time)} 1 0;background:linear-gradient(90deg,${before} 0%,${color} ${fade}%,${color} 100%)`,
+        title: `${i + 1}. ${describeColor(s)}`, 'aria-label': `Colour ${i + 1}: ${describeColor(s)}`, onclick: () => select(i)});
+    }));
   }
 
-  pointEditor(item, redraw, redrawPoint) {
-    const editor = this.editor;
-    const i = editor.point;
-    const step = item.steps[i];
-    const times = flowTimes(item.steps);
-    const swatch = el('span', {class: 'swatch', style: `background:${pureColor(step)}`});
-    const refresh = () => { swatch.style.background = pureColor(step); redraw(); };
+  drawBoard(item, box, select) {
+    const steps = item.steps;
+    box.replaceChildren(
+      ...steps.map((s, i) => el('button', {type: 'button', class: 'pt', 'aria-pressed': String(i === this.editor.point),
+        onclick: () => select(i)},
+      el('span', {class: 'pt-color', style: `background:${css(stepRgb(s))}`}, el('span', {class: 'pt-num'}, String(i + 1))),
+      el('span', {class: 'pt-name'}, describeColor(s)),
+      el('span', {class: 'pt-time'}, `fade ${seconds(Number(s.transition) || 0)} · stay ${seconds(Number(s.hold) || 0)}`))),
+      steps.length < 100 ? el('button', {type: 'button', class: 'pt add', onclick: () => {
+        const last = steps[steps.length - 1];
+        // A different colour from the last one, so the new card stands out: the next hue, or another white.
+        const next = last.mode === 'color_temp' ? {mode: 'color_temp', kelvin: last.kelvin >= 4000 ? 2700 : 5000}
+          : {mode: 'hs', hs: [((last.mode === 'hs' ? last.hs[0] : 0) + 60) % 360, 100]};
+        steps.push({...next, brightness: last.brightness || 100, transition: last.transition ?? 1, hold: last.hold ?? 1});
+        select(steps.length - 1);
+      }}, icon('plus'), 'Add colour') : null);
+  }
+
+  pointEditor(item, redraw, select) {
+    const i = this.editor.point;
+    const steps = item.steps;
+    const step = steps[i];
+    const move = d => { steps.splice(i + d, 0, ...steps.splice(i, 1)); select(i + d); };
+    const head = el('span', {class: 'step-title'}, `Colour ${i + 1} of ${steps.length}`);
     return [
-      el('div', {class: 'step-head'}, swatch,
-        el('span', {class: 'step-title'}, `Point ${i + 1} · ${round1(times[i].arrive)} s`), el('span', {class: 'spacer'}),
-        iconButton('up', 'Previous point', () => { editor.point = i - 1; redrawPoint(); }, {disabled: i === 0}),
-        iconButton('down', 'Next point', () => { editor.point = i + 1; redrawPoint(); }, {disabled: i === item.steps.length - 1}),
-        iconButton('copy', 'Duplicate point', () => {
-          item.steps.splice(i + 1, 0, {...clone(step), transition: 1}); editor.point = i + 1; redrawPoint();
-        }),
-        iconButton('delete', 'Remove point', () => {
-          item.steps.splice(i, 1); editor.point = Math.max(0, i - 1); redrawPoint();
-        }, {disabled: item.steps.length === 1})),
-      this.colorChooser(step, refresh, () => redrawPoint(), STEP_MODES),
+      el('div', {class: 'step-head'}, head, el('span', {class: 'spacer'}),
+        iconButton('left', 'Move earlier', () => move(-1), {disabled: i === 0}),
+        iconButton('chevron', 'Move later', () => move(1), {disabled: i === steps.length - 1}),
+        iconButton('copy', 'Duplicate', () => { steps.splice(i + 1, 0, clone(step)); select(i + 1); }),
+        iconButton('delete', 'Remove', () => { steps.splice(i, 1); select(Math.max(0, i - 1)); },
+          {disabled: steps.length === 1})),
+      this.colorChooser(step, redraw, STEP_MODES),
       el('div', {class: 'timing'},
         this.sel({number: {min: 0, max: 3600, step: 0.1, mode: 'box', unit_of_measurement: 's'}}, step.transition,
-          v => { step.transition = Number(v) || 0; redraw(); }, {label: 'Fade in'}),
+          v => { step.transition = Number(v) || 0; redraw(); },
+          {label: 'Fade', helper: i || item.loop ? 'Seconds to fade in from the colour before.' : 'Seconds to fade in at the start.'}),
         this.sel({number: {min: 0, max: 86400, step: 0.1, mode: 'box', unit_of_measurement: 's'}}, step.hold,
-          v => { step.hold = Number(v) || 0; redraw(); }, {label: 'Hold'})),
+          v => { step.hold = Number(v) || 0; redraw(); }, {label: 'Stay', helper: 'Seconds to stay on this colour.'})),
     ];
   }
 
-  // Colour, white, brightness-only or off for `target` (a step or a colour setting).
-  colorChooser(target, refresh, rerender, modes) {
-    const chips = el('div', {class: 'modes', role: 'radiogroup', 'aria-label': 'Colour type'},
-      modes.map(([value, label, iconName]) => el('button', {type: 'button', class: 'mode', role: 'radio',
-        'aria-checked': String(target.mode === value), onclick: () => {
-          target.mode = value;
-          if (value === 'hs' && !target.hs) target.hs = [30, 100];
-          if (value === 'color_temp' && !target.kelvin) target.kelvin = 3000;
-          if (value !== 'off' && 'brightness' in target && !target.brightness) target.brightness = 100;
-          refresh();
-          rerender();
-        }}, icon(iconName), label)));
-    const controls = [];
-    if (target.mode === 'color_temp') {
-      const label = () => `Color temperature · ${target.kelvin} K`;
-      const temp = this.sel({color_temp: {unit: 'kelvin', min: Math.min(2000, target.kelvin), max: Math.max(6500, target.kelvin)}},
-        target.kelvin, v => { target.kelvin = Math.round(Number(v) || 3000); temp.label = label(); refresh(); }, {label: label()});
-      controls.push(temp);
-    }
-    if ('brightness' in target && target.mode !== 'off') {
-      controls.push(this.sel({number: {min: 1, max: 100, step: 1, mode: 'slider', unit_of_measurement: '%'}},
-        target.brightness ?? 100, v => { target.brightness = Math.round(Number(v) || 1); refresh(); }, {label: 'Brightness'}));
-    }
-    return el('div', {},
-      modes.length > 1 ? chips : null,
-      el('div', {class: `step-body${target.mode === 'hs' ? ' with-color' : ''}`},
-        target.mode === 'hs' ? this.colorPicker(target, refresh) : null,
-        controls.length ? el('div', {class: 'controls'}, controls) : null));
+  bulkTiming(item, select) {
+    const same = key => (item.steps.every(s => Number(s[key]) === Number(item.steps[0][key])) ? Number(item.steps[0][key]) : null);
+    const all = (key, label) => this.sel({number: {min: 0, max: key === 'hold' ? 86400 : 3600, step: 0.1, mode: 'box',
+      unit_of_measurement: 's'}}, same(key), v => {
+      if (v === null || v === undefined || v === '') return;
+      item.steps.forEach(s => { s[key] = Number(v) || 0; });
+      select(this.editor.point);
+    }, {label, helper: same(key) === null ? 'Differs per colour; type a value to set them all.' : ''});
+    return [all('transition', 'Every fade'), all('hold', 'Every stay')];
+  }
+
+  // Colour, white, brightness only or off for `target` (a step or a colour setting), with quick
+  // picks of both colours and whites. It redraws itself; `refresh` is called after every change.
+  colorChooser(target, refresh, modes) {
+    const box = el('div', {class: 'chooser'});
+    const draw = () => {
+      const setMode = value => {
+        target.mode = value;
+        if (value === 'hs' && !target.hs) target.hs = [30, 100];
+        if (value === 'color_temp' && !target.kelvin) target.kelvin = 2700;
+        if (value !== 'off' && 'brightness' in target && !target.brightness) target.brightness = 100;
+        refresh();
+        draw();
+      };
+      const pick = value => {
+        target.mode = value.mode;
+        if (value.hs) target.hs = value.hs.slice();
+        if (value.kelvin) target.kelvin = value.kelvin;
+        if ('brightness' in target && !target.brightness) target.brightness = 100;
+        refresh();
+        draw();
+      };
+      const chosen = value => target.mode === value.mode && (value.hs
+        ? target.hs && target.hs[0] === value.hs[0] && target.hs[1] === value.hs[1] : target.kelvin === value.kelvin);
+      const quick = (name, value, text) => el('button', {type: 'button', class: `${text ? 'white' : 'preset'}${chosen(value) ? ' on' : ''}`,
+        title: name, 'aria-label': name, style: text ? '' : `background:${pureColor(value)}`, onclick: () => pick(value)},
+      text ? [el('span', {class: 'dot', style: `background:${pureColor(value)}`}), text] : []);
+      const tabs = el('div', {class: 'modes', role: 'radiogroup', 'aria-label': 'Colour or white'},
+        modes.map(([value, label, iconName]) => el('button', {type: 'button', class: 'mode', role: 'radio',
+          'aria-checked': String(target.mode === value), onclick: () => setMode(value)}, icon(iconName), label)));
+      const quicks = el('div', {class: 'quick'},
+        el('div', {class: 'label-small'}, 'Quick picks'),
+        el('div', {class: 'quick-row', role: 'group', 'aria-label': 'Colours'},
+          PRESETS.map(([name, h, s]) => quick(name, {mode: 'hs', hs: [h, s]}))),
+        el('div', {class: 'quick-row', role: 'group', 'aria-label': 'Whites'},
+          WHITES.map(([name, k]) => quick(`${name} white · ${k} K`, {mode: 'color_temp', kelvin: k}, name))));
+      const controls = [];
+      if (target.mode === 'hs' || target.mode === 'color_temp') controls.push(quicks);
+      if (target.mode === 'color_temp') {
+        const label = () => `White · ${target.kelvin} K (lower is warmer)`;
+        const temp = this.sel({color_temp: {unit: 'kelvin', min: Math.min(2000, target.kelvin), max: Math.max(6500, target.kelvin)}},
+          target.kelvin, v => { target.kelvin = Math.round(Number(v) || 2700); temp.label = label(); now.lastChild.textContent = describeColor(target); refresh(); },
+          {label: label()});
+        controls.push(temp);
+      }
+      if ('brightness' in target && target.mode !== 'off') {
+        controls.push(this.sel({number: {min: 1, max: 100, step: 1, mode: 'slider', unit_of_measurement: '%'}},
+          target.brightness ?? 100, v => { target.brightness = Math.round(Number(v) || 1); refresh(); }, {label: 'Brightness'}));
+      }
+      if (target.mode === 'off') controls.push(el('div', {class: 'note'}, 'The light turns off (fading out over the fade time).'));
+      if (target.mode === 'brightness') controls.unshift(el('div', {class: 'note'}, 'Keeps the light’s colour and changes only its brightness.'));
+      const swatch = el('span', {class: 'swatch', style: `background:${pureColor(target)}`});
+      const now = el('div', {class: 'now'}, swatch, el('span', {}, describeColor(target)));
+      const wheel = target.mode === 'hs' ? this.colorPicker(target, () => {
+        swatch.style.background = pureColor(target);
+        now.lastChild.textContent = describeColor(target);
+        box.querySelectorAll('.preset.on').forEach(b => b.classList.remove('on'));
+        refresh();
+      }) : null;
+      box.replaceChildren(
+        modes.length > 1 ? tabs : null,
+        el('div', {class: `step-body${wheel ? ' with-color' : ''}`}, wheel,
+          el('div', {class: 'controls'}, now, ...controls)));
+    };
+    draw();
+    return box;
   }
 
   // ---- the generated effects --------------------------------------------------------------
   effectSettings(item) {
     const p = item.params;
     const changed = () => this.changed();
-    const num = (key, label, min, max, step, unit, mode = 'box') => this.sel(
+    const num = (key, label, min, max, step, unit, mode = 'box', helper = '') => this.sel(
       {number: {min, max, step, mode, unit_of_measurement: unit}}, p[key],
-      v => { p[key] = Number(v) || min; changed(); }, {label});
-    const pick = (key, label, options) => this.sel({select: {mode: 'list', options}}, p[key],
-      v => { if (v) { p[key] = v; changed(); } }, {label, required: true});
-    const colorBox = (key, label) => el('div', {class: 'color-setting'}, el('div', {class: 'tl-label'}, label),
-      this.colorChooser(p[key], changed, () => this.render(), COLOR_MODES));
+      v => { p[key] = Number(v) || min; changed(); }, {label, helper});
+    const pick = (key, label, options, after) => this.sel({select: {mode: 'list', options}}, p[key],
+      v => { if (v) { p[key] = v; if (after) after(v); changed(); } }, {label, required: true});
+    const colorBox = (target, label) => el('div', {class: 'color-setting'},
+      label ? el('div', {class: 'label-small'}, label) : null, this.colorChooser(target, changed, COLOR_MODES));
     const note = text => el('div', {class: 'note'}, text);
+    const two = (...children) => el('div', {class: 'fields two'}, ...children);
     const forms = {
       color_loop: () => [
-        note('Goes round the colour wheel. In a group set to “one after another”, each light is a step behind '
-          + 'the previous one, so the colours travel along the group.'),
-        el('div', {class: 'fields two'}, num('period', 'Time per round', 3, 3600, 1, 's'),
-          pick('direction', 'Direction', [{value: 'forward', label: 'Red → yellow → green'},
-            {value: 'reverse', label: 'Red → purple → blue'}])),
-        el('div', {class: 'fields two'}, num('saturation', 'Saturation', 0, 100, 1, '%', 'slider'),
-          num('brightness', 'Brightness', 1, 100, 1, '%', 'slider'))],
+        this.section('Colours',
+          pick('source', 'Which colours', [{value: 'wheel', label: 'Every colour: round the colour wheel'},
+            {value: 'colors', label: 'My own colours (or whites), in order'}], () => this.render()),
+          p.source === 'colors'
+            ? this.paletteEditor(p.colors, 2)
+            : two(num('saturation', 'Saturation', 0, 100, 1, '%', 'slider', 'Lower gives softer, paler colours.'))),
+        this.section('Speed and brightness',
+          note('In a group set to “one after another”, each light is a step behind the previous one, so the colours travel along the group.'),
+          two(num('period', 'Time per round', 3, 3600, 1, 's'),
+            pick('direction', 'Direction', p.source === 'colors'
+              ? [{value: 'forward', label: 'In order'}, {value: 'reverse', label: 'Backwards'}]
+              : [{value: 'forward', label: 'Red → yellow → green'}, {value: 'reverse', label: 'Red → purple → blue'}]),
+            num('brightness', 'Brightness', 1, 100, 1, '%', 'slider')))],
       breathe: () => [
-        note('Brightness rises and falls, slowly, on one colour.'),
-        colorBox('color', 'Colour'),
-        el('div', {class: 'fields two'}, num('low', 'Lowest brightness', 1, 100, 1, '%', 'slider'),
-          num('high', 'Highest brightness', 1, 100, 1, '%', 'slider'), num('period', 'Time per breath', 1, 600, 0.5, 's'))],
+        this.section('Colour', colorBox(p.color)),
+        this.section('Speed and brightness',
+          two(num('low', 'Lowest brightness', 1, 100, 1, '%', 'slider'), num('high', 'Highest brightness', 1, 100, 1, '%', 'slider'),
+            num('period', 'Time per breath', 1, 600, 0.5, 's')))],
       candle: () => [
-        note('Warm, random flicker. Every light flickers on its own, so a room of them looks like real candles.'),
-        el('div', {class: 'fields two'}, pick('tone', 'Tone', [{value: 'candle', label: 'Candle: soft and warm'},
-          {value: 'fire', label: 'Fire: deeper orange, livelier'}]),
-        num('brightness', 'Brightness', 1, 100, 1, '%', 'slider'), num('flicker', 'Flicker strength', 0, 100, 1, '%', 'slider'),
-        num('speed', 'Time per flicker', 0.4, 10, 0.1, 's'))],
+        this.section('Colour',
+          pick('tone', 'Flicker style', [{value: 'candle', label: 'Candle: soft and gentle'},
+            {value: 'fire', label: 'Fire: livelier, with flares'}], tone => {
+            const other = CANDLE_COLORS[tone === 'fire' ? 'candle' : 'fire'];
+            if (JSON.stringify(p.color) === JSON.stringify(other)) { p.color = clone(CANDLE_COLORS[tone]); this.render(); }
+          }),
+          note('Pick a white for a cosy flicker on white bulbs, or any colour (blue for a TV glow, red for embers).'),
+          colorBox(p.color)),
+        this.section('Flicker',
+          note('Every light flickers on its own, so a room of them looks like real candles.'),
+          two(num('brightness', 'Brightness', 1, 100, 1, '%', 'slider'), num('flicker', 'Flicker strength', 0, 100, 1, '%', 'slider'),
+            num('speed', 'Time per flicker', 0.4, 10, 0.1, 's')))],
       twinkle: () => [
-        note('Every few seconds each light changes to another colour from the palette, at its own random moment.'),
-        this.paletteEditor(p),
-        el('div', {class: 'fields two'}, num('interval', 'Time between changes (about)', 1, 3600, 0.5, 's'),
-          num('fade', 'Fade', 0, 60, 0.1, 's'), num('low', 'Lowest brightness', 1, 100, 1, '%', 'slider'),
-          num('high', 'Highest brightness', 1, 100, 1, '%', 'slider'))],
+        this.section('Colours',
+          note('Each light changes to another colour from these, at its own random moment.'),
+          this.paletteEditor(p.colors, 1)),
+        this.section('Timing and brightness',
+          two(num('interval', 'Time between changes (about)', 1, 3600, 0.5, 's'), num('fade', 'Fade', 0, 60, 0.1, 's'),
+            num('low', 'Lowest brightness', 1, 100, 1, '%', 'slider'), num('high', 'Highest brightness', 1, 100, 1, '%', 'slider')))],
       sunrise: () => [
-        note('One long, smooth change: deep red to bright, cool white (sunrise), or back down and then off (sunset). '
-          + 'It plays once.'),
-        el('div', {class: 'fields two'}, pick('direction', 'Direction', [{value: 'sunrise', label: 'Sunrise: wake up'},
-          {value: 'sunset', label: 'Sunset: wind down, then off'}]),
-        this.sel({number: {min: 1, max: 240, step: 1, mode: 'box', unit_of_measurement: 'min'}}, Math.round(p.duration / 60),
-          v => { p.duration = Math.max(10, (Number(v) || 1) * 60); changed(); }, {label: 'Duration'}),
-        num('brightness', p.direction === 'sunset' ? 'Starting brightness' : 'Final brightness', 1, 100, 1, '%', 'slider'),
-        p.direction === 'sunset' ? null : this.sel({select: {mode: 'dropdown', options: [
-          {value: 'keep', label: 'Stay on'}, {value: 'restore', label: 'Put the lights back'}]}},
-        item.on_finish === 'restore' ? 'restore' : 'keep', v => { item.on_finish = v || 'keep'; },
-        {label: 'When it ends', required: true}))],
+        this.section('Sunrise or sunset',
+          two(pick('direction', 'Direction', [{value: 'sunrise', label: 'Sunrise: dim to bright'},
+            {value: 'sunset', label: 'Sunset: bright to dim, then off'}], () => {
+            [p.start, p.end] = [p.end, p.start];
+            this.render();
+          }),
+          this.sel({number: {min: 0.5, max: 240, step: 0.5, mode: 'box', unit_of_measurement: 'min'}}, round1(p.duration / 60),
+            v => { p.duration = Math.max(10, Math.round((Number(v) || 1) * 60)); changed(); }, {label: 'Duration'}),
+          num('brightness', p.direction === 'sunset' ? 'Starting brightness' : 'Final brightness', 1, 100, 1, '%', 'slider'),
+          p.direction === 'sunset' ? null : this.sel({select: {mode: 'dropdown', options: [
+            {value: 'keep', label: 'Stay on'}, {value: 'restore', label: 'Put the lights back'}]}},
+          item.on_finish === 'restore' ? 'restore' : 'keep', v => { item.on_finish = v || 'keep'; },
+          {label: 'When it ends', required: true})),
+          note('It plays once. Brightness follows a natural curve: slow at first, then faster.')),
+        this.section('Colours',
+          note('Use two whites for a plain white wake-up light, or a colour and a white. Between a colour and a '
+            + 'white it passes through deep amber, like the sky.'),
+          el('div', {class: 'pair'}, colorBox(p.start, 'Starts at'), colorBox(p.end, 'Ends at')))],
       strobe: () => [
-        note('Flashes a colour a few times, then puts the lights back as they were. Good for doorbells and alerts '
-          + '(make it a system sequence and start it from an automation). Smart bulbs can take only a few commands '
-          + 'a second, so it can’t go faster than 0.3 s on or off.'),
-        colorBox('color', 'Colour'),
-        el('div', {class: 'fields two'}, num('flashes', 'Flashes', 1, 100, 1, ''), num('brightness', 'Brightness', 1, 100, 1, '%', 'slider'),
-          num('on', 'On time', 0.3, 10, 0.1, 's'), num('off', 'Off time', 0.3, 10, 0.1, 's'))],
-      native: () => this.nativeForm(item),
+        this.section('Colour', colorBox(p.color)),
+        this.section('Flashes',
+          note('Flashes, then puts the lights back as they were. Good for doorbells and alerts: make it a system '
+            + 'sequence and start it from an automation. Bulbs take only a few commands a second, so 0.3 s is the fastest.'),
+          two(num('flashes', 'Flashes', 1, 100, 1, ''), num('brightness', 'Brightness', 1, 100, 1, '%', 'slider'),
+            num('on', 'On time', 0.3, 10, 0.1, 's'), num('off', 'Off time', 0.3, 10, 0.1, 's')))],
+      native: () => this.section('Built-in effect', ...this.nativeForm(item)),
     };
     return forms[item.effect]();
   }
 
-  paletteEditor(p) {
+  // A list of colours (or whites): pick one to change it, add or remove them.
+  paletteEditor(colors, least) {
     const editor = this.editor;
-    if (editor.swatch === undefined || editor.swatch >= p.colors.length) editor.swatch = 0;
-    const current = p.colors[editor.swatch];
-    return el('div', {class: 'color-setting'},
-      el('div', {class: 'tl-label'}, 'Palette'),
-      el('div', {class: 'palette'},
-        p.colors.map((c, i) => el('button', {type: 'button', class: `chip-color${i === editor.swatch ? ' on' : ''}`,
-          style: `background:${pureColor(c)}`, 'aria-label': `Colour ${i + 1}`, onclick: () => { editor.swatch = i; this.render(); }})),
-        p.colors.length < 12 ? el('button', {type: 'button', class: 'act', onclick: () => {
-          p.colors.push({mode: 'hs', hs: [Math.round(Math.random() * 360), 100]}); editor.swatch = p.colors.length - 1; this.render();
-        }}, icon('plus'), 'Add colour') : null,
-        p.colors.length > 1 ? iconButton('delete', 'Remove this colour', () => {
-          p.colors.splice(editor.swatch, 1); editor.swatch = 0; this.render();
-        }) : null),
-      this.colorChooser(current, () => { this.shadowRoot.querySelector('.chip-color.on').style.background = pureColor(current); this.changed(); },
-        () => this.render(), COLOR_MODES));
+    const box = el('div', {class: 'color-setting'});
+    const draw = () => {
+      if (editor.swatch === undefined || editor.swatch >= colors.length) editor.swatch = 0;
+      const current = colors[editor.swatch];
+      const chips = colors.map((c, i) => el('button', {type: 'button', class: `chip-color${i === editor.swatch ? ' on' : ''}`,
+        style: `background:${pureColor(c)}`, title: describeColor(c), 'aria-label': `Colour ${i + 1}: ${describeColor(c)}`,
+        onclick: () => { editor.swatch = i; draw(); }}));
+      box.replaceChildren(
+        el('div', {class: 'palette'}, chips,
+          colors.length < 12 ? el('button', {type: 'button', class: 'act', onclick: () => {
+            colors.push({mode: 'hs', hs: [Math.round(Math.random() * 360), 100]});
+            editor.swatch = colors.length - 1;
+            draw();
+            this.changed();
+          }}, icon('plus'), 'Add') : null,
+          colors.length > least ? el('button', {type: 'button', class: 'act danger', onclick: () => {
+            colors.splice(editor.swatch, 1);
+            editor.swatch = 0;
+            draw();
+            this.changed();
+          }}, icon('delete'), 'Remove this one') : null),
+        el('div', {class: 'label-small'}, `Colour ${editor.swatch + 1} of ${colors.length}`),
+        this.colorChooser(current, () => {
+          chips[editor.swatch].style.background = pureColor(current);
+          chips[editor.swatch].title = describeColor(current);
+          this.changed();
+        }, COLOR_MODES));
+    };
+    draw();
+    return box;
   }
 
   nativeForm(item) {
@@ -1257,9 +1296,9 @@ class LightSequencerPanel extends HTMLElement {
     ];
   }
 
+  // HA's colour wheel (or its RGB picker while the wheel loads) for a step's hue and saturation.
   colorPicker(step, refresh) {
     const box = el('div', {class: 'color'});
-    let setValue = () => {};
     const fill = () => {
       let picker;
       if (customElements.get(WHEEL)) {
@@ -1272,22 +1311,13 @@ class LightSequencerPanel extends HTMLElement {
           step.hs = [Math.round(h), Math.round(s * 100)];
           refresh();
         });
-        setValue = hs => { wheel.value = [hs[0], hs[1] / 100]; };
         picker = wheel;
       } else {
-        const rgb = this.sel({color_rgb: {}}, hsToRgb(step.hs), v => { if (v) { step.hs = rgbToHs(v); refresh(); } },
+        picker = this.sel({color_rgb: {}}, hsToRgb(step.hs), v => { if (v) { step.hs = rgbToHs(v); refresh(); } },
           {label: 'Color'});
-        setValue = hs => { rgb.value = hsToRgb(hs); };
-        picker = rgb;
       }
-      box.querySelector('.picker')?.replaceWith(picker);
-      picker.classList.add('picker');
+      box.replaceChildren(picker);
     };
-    box.append(el('div', {class: 'picker'}),
-      el('div', {class: 'presets', role: 'group', 'aria-label': 'Quick colours'}, PRESETS.map(([name, h, s]) =>
-        el('button', {type: 'button', class: 'preset', title: name, 'aria-label': name,
-          style: `background:hsl(${h} ${s}% ${100 - s / 2}%)`,
-          onclick: () => { step.hs = [h, s]; setValue(step.hs); refresh(); }}))));
     fill();
     if (!customElements.get(WHEEL)) this._wheelWaiters.push(fill);
     return box;
