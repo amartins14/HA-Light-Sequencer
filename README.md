@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.2.0-18BCF2?style=for-the-badge" alt="Version 0.2.0">
+  <img src="https://img.shields.io/badge/version-0.3.0-18BCF2?style=for-the-badge" alt="Version 0.3.0">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -20,7 +20,7 @@
 
 Light effects and sequences for Home Assistant at five nested levels: **light**, **light group**, **room**, **room group** and **house**. Home Assistant plays them itself. You build them in a **Sequences** sidebar panel and start them from each light's own popup.
 
-- **Light sequence:** steps of colour (hue/saturation, RGB or colour temperature), brightness only, or off. Each step has a transition and a hold time. It plays once or loops.
+- **Light sequence:** one of eight [effects](#effects): your own colours on a timeline (*Flow*), or a colour loop, breathe, candle, twinkle, sunrise, strobe or one of the light's built-in effects.
 - **Light group:** a set of lights. A group sequence plays one light sequence on every member, either in sync or staggered by an offset for chase effects.
 - **Room** (a Home Assistant area): a room sequence picks a sequence for each light and light group in the room.
 - **Room group:** groups of rooms you define, plus every Home Assistant floor as a ready-made group. A room group sequence picks a room sequence per room.
@@ -28,7 +28,7 @@ Light effects and sequences for Home Assistant at five nested levels: **light**,
 
 Where two parts of one sequence cover the same light, the more specific choice wins: a light's own choice beats its group's, and a room's beats its room group's.
 
-> Status: early (0.2). Steps are edited with Home Assistant's own colour wheel, colour temperature slider and pickers. A timeline, drag-and-drop and animated previews are planned.
+> Status: early (0.3). The editors use Home Assistant's own colour wheel, colour temperature slider and pickers. Each light sequence shows a live preview while you edit it.
 
 ## Install
 
@@ -45,7 +45,7 @@ Requires Home Assistant **2026.10** or newer.
 The left side is a tree: **Light sequences** (all of them), then **House** → room groups and floors → rooms → light groups → lights. Pick a node to see its sequences, play or stop them, edit them, or create new ones.
 
 A typical build, bottom-up:
-1. **Light sequences:** create one, for example a looping colour pulse. Each step is a colour (from the colour wheel), a white (colour temperature), a brightness or off, with a fade-in and a hold time. Pair it with lights to offer it only there, or leave it unpaired to offer it on every light.
+1. **Light sequences:** create one and pick its [effect](#effects), for example a colour loop or your own colours on a timeline. Pair it with lights to offer it only there, or leave it unpaired to offer it on every light.
 2. **A room → New light group:** add the members. Their order is the chase order.
 3. **The group → New sequence:** pick the light sequence, then *in sync* or *staggered* with an offset.
 4. **The room → New sequence:** choose a sequence for each group and light.
@@ -53,6 +53,27 @@ A typical build, bottom-up:
 6. **House → New sequence:** choose sequences for room groups and rooms.
 
 An item that another sequence still uses can't be deleted. The panel names what uses it.
+
+### Effects
+
+| Effect | What it does | Settings |
+| --- | --- | --- |
+| **Flow** | Your own colours over time, on a timeline. Click the bar to add a point, drag a point to move it, and drag the small handle after it to hold its colour. The light fades from point to point. A second lane sets each point's brightness. | Each point: colour (wheel), white (colour temperature), brightness only or off; fade-in and hold. Loop, and what happens at the end. |
+| **Colour loop** | Goes round the colour wheel. | Time per round, direction, saturation, brightness. |
+| **Breathe** | Brightness rises and falls on one colour. | Colour, lowest and highest brightness, time per breath. |
+| **Candle** | Warm, random flicker. Each light flickers on its own. | Candle or fire, brightness, flicker strength, time per flicker. |
+| **Twinkle** | Each light changes to another colour from a palette at random moments. | Palette (up to 12 colours), time between changes, fade, brightness range. |
+| **Sunrise** | One long change from deep red to bright cool white, or back down and off (sunset). Plays once. | Sunrise or sunset, duration, brightness. |
+| **Strobe** | Flashes a colour a few times, then puts the lights back. Made for doorbells and alerts. | Colour, brightness, flashes, on and off time (0.3 s at least). |
+| **Built-in effect** | Starts an effect the light has itself (Hue, WLED, LIFX, Govee and others), from its effect list. | Effect, brightness, duration (or until stopped). |
+
+**In a group:** with *one after another*, looping effects (Flow with loop, Colour loop, Breathe) start on every light at once, each light that many seconds behind the previous one. Colours then travel along the group. Effects that play once start one light after another instead. Candle and Twinkle are random per light anyway.
+
+**Speed:** smart bulbs take only a few commands a second, and Zigbee networks slow down when many lights get commands at once. The generated effects lean on each bulb's own fades and send at most about one command a second per light (Candle and Strobe up to about three).
+
+### System sequences
+
+Turn on **System sequence** in any sequence's editor for sequences that only automations should start, such as a doorbell strobe. A system sequence isn't offered in light popups and gets no select entity, but `light_sequencer.start` plays it like any other. The panel marks it *System*.
 
 ### The light popup (everyone)
 
@@ -64,9 +85,16 @@ The section extends Home Assistant's own popup. It hooks the `more-info-light` e
 
 ### Actions and entities
 
-- `light_sequencer.start`: `sequence_id` (shown at the top of each sequence's editor in the panel), plus optional `entity_id` for a light sequence (defaults to its paired lights). Returns `run_id`.
-- `light_sequencer.stop`: `run_id`, `sequence_id` or `entity_id` (stops only those lights). With nothing given, it stops everything.
-- **Select entities** (`select.<target>_sequence`): one each for the house, every room group, room and light group that has sequences, and every light paired with a light sequence. The state is the sequence playing there, or *Off*. Choosing an option starts it, and *Off* stops it. Attributes: `level`, `target`, `run_id`, `lights`.
+- `light_sequencer.start`: `sequence_id`, either the ID shown at the top of each sequence's editor or the sequence's exact name (any case), plus optional `entity_id` for a light sequence (defaults to its paired lights). Returns `run_id`.
+
+  ```yaml
+  action: light_sequencer.start
+  data:
+    sequence_id: Doorbell flash
+    entity_id: light.hallway
+  ```
+- `light_sequencer.stop`: `run_id`, `sequence_id` (ID or name) or `entity_id` (stops only those lights). With nothing given, it stops everything.
+- **Select entities** (`select.<target>_sequence`): one each for the house, every room group, room and light group that has sequences, and every light paired with a light sequence. System sequences are left out. The state is the sequence playing there, or *Off*. Choosing an option starts it, and *Off* stops it. Attributes: `level`, `target`, `run_id`, `lights`.
 
 ## How it plays
 

@@ -119,6 +119,11 @@ def sequence_seconds(sequence):
 
 def service_call(step):
     """(service, data) for light.turn_on / light.turn_off, without entity_id."""
+    if step["mode"] == "effect":  # The light's own built-in effect.
+        data = {"effect": step["effect"]}
+        if step.get("brightness"):
+            data["brightness_pct"] = step["brightness"]
+        return "turn_on", data
     data = {"transition": step["transition"]}
     if step["mode"] == "off":
         return "turn_off", data
@@ -130,6 +135,244 @@ def service_call(step):
     elif step["mode"] == "color_temp":
         data["color_temp_kelvin"] = step["kelvin"]
     return "turn_on", data
+
+
+# ---- effects ---------------------------------------------------------------------------------
+# A light sequence is one of these effects. "flow" plays its own steps; the others are described
+# by a few settings (`params`) and generate their steps as they play (`stream`).
+EFFECTS = ("flow", "color_loop", "breathe", "candle", "twinkle", "sunrise", "strobe", "native")
+CONTINUOUS = ("color_loop", "breathe", "candle", "twinkle")  # Play until stopped.
+MIN_COMMAND_SECONDS = 0.3  # The fastest a generated effect sends a light a command.
+MAX_COLORS = 12
+
+
+def _color(value, what):
+    """A colour setting: {"mode": "hs", "hs": [h, s]} or {"mode": "color_temp", "kelvin": k}."""
+    if not isinstance(value, dict):
+        raise SequenceError(f"{what} is not a valid colour.")
+    if value.get("mode") == "color_temp":
+        return {"mode": "color_temp", "kelvin": int(_number(value.get("kelvin"), f"{what} temperature", 1000, 10000))}
+    hs = value.get("hs")
+    if value.get("mode", "hs") != "hs" or not isinstance(hs, (list, tuple)) or len(hs) != 2:
+        raise SequenceError(f"{what} is not a valid colour.")
+    return {"mode": "hs", "hs": [float(_number(hs[0], f"{what} hue", 0, 360)),
+                                 float(_number(hs[1], f"{what} saturation", 0, 100))]}
+
+
+def _param(params, key, default, what, low, high, integer=False):
+    value = _number(params.get(key, default), what, low, high)
+    return int(round(value)) if integer else float(value)
+
+
+def clean_params(effect, params):
+    """Validate the settings of a generated effect."""
+    p = params if isinstance(params, dict) else {}
+    if effect == "color_loop":
+        direction = p.get("direction", "forward")
+        if direction not in ("forward", "reverse"):
+            raise SequenceError("Direction is forward or reverse.")
+        return {"period": _param(p, "period", 30, "Time per round", 3, 3600),
+                "saturation": _param(p, "saturation", 100, "Saturation", 0, 100, True),
+                "brightness": _param(p, "brightness", 100, "Brightness", 1, 100, True),
+                "direction": direction}
+    if effect == "breathe":
+        clean = {"color": _color(p.get("color", {"mode": "hs", "hs": [30, 100]}), "Colour"),
+                 "low": _param(p, "low", 10, "Lowest brightness", 1, 100, True),
+                 "high": _param(p, "high", 100, "Highest brightness", 1, 100, True),
+                 "period": _param(p, "period", 6, "Time per breath", 1, 600)}
+        if clean["low"] >= clean["high"]:
+            raise SequenceError("The lowest brightness must be below the highest.")
+        return clean
+    if effect == "candle":
+        tone = p.get("tone", "candle")
+        if tone not in ("candle", "fire"):
+            raise SequenceError("Tone is candle or fire.")
+        return {"tone": tone, "brightness": _param(p, "brightness", 60, "Brightness", 1, 100, True),
+                "flicker": _param(p, "flicker", 40, "Flicker strength", 0, 100, True),
+                "speed": _param(p, "speed", 1, "Time per flicker", 0.4, 10)}
+    if effect == "twinkle":
+        colors = p.get("colors", [{"mode": "hs", "hs": [0, 100]}, {"mode": "hs", "hs": [230, 100]}])
+        if not isinstance(colors, list) or not colors:
+            raise SequenceError("Add at least one colour.")
+        if len(colors) > MAX_COLORS:
+            raise SequenceError(f"Use at most {MAX_COLORS} colours.")
+        clean = {"colors": [_color(c, f"Colour {i + 1}") for i, c in enumerate(colors)],
+                 "interval": _param(p, "interval", 4, "Time between changes", 1, 3600),
+                 "fade": _param(p, "fade", 1.5, "Fade", 0, 60),
+                 "low": _param(p, "low", 60, "Lowest brightness", 1, 100, True),
+                 "high": _param(p, "high", 100, "Highest brightness", 1, 100, True)}
+        if clean["low"] > clean["high"]:
+            raise SequenceError("The lowest brightness must not be above the highest.")
+        return clean
+    if effect == "sunrise":
+        direction = p.get("direction", "sunrise")
+        if direction not in ("sunrise", "sunset"):
+            raise SequenceError("Pick sunrise or sunset.")
+        return {"direction": direction, "duration": _param(p, "duration", 1800, "Duration", 10, 4 * 3600),
+                "brightness": _param(p, "brightness", 100, "Brightness", 1, 100, True)}
+    if effect == "strobe":
+        return {"color": _color(p.get("color", {"mode": "hs", "hs": [0, 100]}), "Colour"),
+                "brightness": _param(p, "brightness", 100, "Brightness", 1, 100, True),
+                "flashes": _param(p, "flashes", 5, "Flashes", 1, 100, True),
+                "on": _param(p, "on", 0.5, "On time", MIN_COMMAND_SECONDS, 10),
+                "off": _param(p, "off", 0.5, "Off time", MIN_COMMAND_SECONDS, 10)}
+    if effect == "native":
+        name = p.get("effect")
+        if not isinstance(name, str) or not name.strip() or len(name) > 100:
+            raise SequenceError("Pick the light's effect.")
+        brightness = p.get("brightness")
+        return {"effect": name.strip(),
+                "brightness": None if brightness in (None, 0) else _param(p, "brightness", 100, "Brightness", 1, 100, True),
+                "duration": _param(p, "duration", 0, "Duration", 0, MAX_SECONDS)}
+    raise SequenceError(f"Unknown effect {effect!r}.")
+
+
+def is_continuous(sequence):
+    """Plays until stopped, so a group's offset shifts it in time rather than delaying it."""
+    effect = sequence.get("effect", "flow")
+    return effect in CONTINUOUS or (effect == "flow" and bool(sequence.get("loop")))
+
+
+def finishes_with_restore(sequence):
+    return sequence.get("effect") == "strobe" or sequence.get("on_finish") == "restore"
+
+
+def _step(color, brightness, transition, hold):
+    return {**color, "brightness": max(1, min(100, int(round(brightness)))),
+            "transition": round(max(0.0, transition), 2), "hold": round(max(0.0, hold), 2)}
+
+
+def _flow(sequence, phase):
+    steps, start = sequence["steps"], 0
+    total = sequence_seconds(sequence)
+    if sequence.get("loop") and phase and total > 0:
+        phase %= total
+        elapsed = 0.0
+        for start, step in enumerate(steps):
+            if elapsed + step_seconds(step) > phase:
+                break
+            elapsed += step_seconds(step)
+        into = phase - elapsed
+        step = steps[start]
+        transition = max(0.0, step["transition"] - into)
+        yield {**step, "transition": transition, "hold": max(0.0, step_seconds(step) - into - transition)}
+        start += 1
+    while True:
+        yield from steps[start:]
+        start = 0
+        if not sequence.get("loop"):
+            return
+
+
+def _color_loop(p, phase):
+    rounds = max(6, min(36, int(p["period"])))  # About one command a second, never coarser than 60°.
+    seconds = p["period"] / rounds
+    direction = 1 if p["direction"] == "forward" else -1
+    hue = (360.0 * phase / p["period"]) % 360
+    transition = min(1.0, seconds)
+    while True:
+        yield _step({"mode": "hs", "hs": [round(hue % 360, 1), p["saturation"]]}, p["brightness"], transition, 0)
+        hue += direction * 360.0 / rounds
+        transition = seconds
+
+
+def _breathe(p, phase):
+    half = p["period"] / 2
+    rising = (phase % p["period"]) >= half
+    yield _step(p["color"], p["low"] if rising else p["high"], min(1.0, half), 0)
+    while True:
+        yield _step(p["color"], p["high"] if rising else p["low"], half, 0)
+        rising = not rising
+
+
+def _candle(p, rng):
+    fire = p["tone"] == "fire"
+    while True:
+        seconds = max(MIN_COMMAND_SECONDS, p["speed"] * rng.uniform(0.5, 1.5))
+        dip = p["flicker"] / 100 * rng.random()
+        brightness = p["brightness"] * (1 - dip)
+        if fire:  # Flames also flare up.
+            brightness += p["brightness"] * 0.3 * p["flicker"] / 100 * rng.random()
+        hue = rng.uniform(2, 30) if fire else rng.uniform(24, 34)
+        saturation = 100 if fire else rng.uniform(85, 100)
+        transition = seconds * 0.7
+        yield _step({"mode": "hs", "hs": [round(hue, 1), round(saturation)]}, brightness, transition, seconds - transition)
+
+
+def _twinkle(p, rng):
+    colors, last, first = p["colors"], None, True
+    while True:
+        choices = [i for i in range(len(colors)) if i != last] or [0]
+        last = rng.choice(choices)
+        seconds = max(MIN_COMMAND_SECONDS, p["interval"] * (rng.random() if first else rng.uniform(0.5, 1.5)))
+        first = False  # The first change comes at a random moment, so the lights don't change together.
+        transition = min(p["fade"], seconds)
+        yield _step(colors[last], rng.uniform(p["low"], p["high"]), transition, seconds - transition)
+
+
+SUNRISE = (  # (fraction of the time, colour, fraction of the brightness)
+    (0.0, {"mode": "hs", "hs": [0, 100]}, 0.01),
+    (0.25, {"mode": "hs", "hs": [12, 100]}, 0.08),
+    (0.5, {"mode": "hs", "hs": [28, 90]}, 0.3),
+    (0.75, {"mode": "color_temp", "kelvin": 2700}, 0.65),
+    (1.0, {"mode": "color_temp", "kelvin": 4000}, 1.0),
+)
+CHUNK_SECONDS = 120  # Long fades are sent in pieces, so lights that cap transitions still follow.
+
+
+def _mix(a, b, k):
+    if a["mode"] == b["mode"] == "hs":
+        return {"mode": "hs", "hs": [round(a["hs"][0] + (b["hs"][0] - a["hs"][0]) * k, 1),
+                                     round(a["hs"][1] + (b["hs"][1] - a["hs"][1]) * k, 1)]}
+    if a["mode"] == b["mode"] == "color_temp":
+        return {"mode": "color_temp", "kelvin": int(round(a["kelvin"] + (b["kelvin"] - a["kelvin"]) * k))}
+    return b
+
+
+def _sunrise(p):
+    points = list(SUNRISE) if p["direction"] == "sunrise" else [(1 - t, c, b) for t, c, b in reversed(SUNRISE)]
+    yield _step(points[0][1], points[0][2] * p["brightness"], 1.0, 0)
+    for (ta, ca, ba), (tb, cb, bb) in zip(points, points[1:]):
+        seconds = (tb - ta) * p["duration"]
+        pieces = max(1, math.ceil(seconds / CHUNK_SECONDS))
+        for i in range(1, pieces + 1):
+            k = i / pieces
+            yield _step(_mix(ca, cb, k), (ba + (bb - ba) * k) * p["brightness"], seconds / pieces, 0)
+    if p["direction"] == "sunset":
+        yield {"mode": "off", "transition": 2.0, "hold": 0.0}
+
+
+def _strobe(p):
+    for _ in range(p["flashes"]):
+        yield _step(p["color"], p["brightness"], 0, p["on"])
+        yield {"mode": "off", "transition": 0.0, "hold": p["off"]}
+
+
+def _native(p):
+    step = {"mode": "effect", "effect": p["effect"], "brightness": p["brightness"], "transition": 0.0,
+            "hold": p["duration"] or MAX_SECONDS}
+    yield step
+    while not p["duration"]:  # Until stopped.
+        yield step
+
+
+def stream(sequence, rng, phase=0.0):
+    """The steps a light plays for `sequence`, one at a time; endless for continuous effects.
+    `phase` (seconds) starts a looping sequence part-way through, for chases."""
+    effect, p = sequence.get("effect", "flow"), sequence.get("params") or {}
+    if effect == "flow":
+        return _flow(sequence, phase)
+    return {"color_loop": lambda: _color_loop(p, phase), "breathe": lambda: _breathe(p, phase),
+            "candle": lambda: _candle(p, rng), "twinkle": lambda: _twinkle(p, rng),
+            "sunrise": lambda: _sunrise(p), "strobe": lambda: _strobe(p), "native": lambda: _native(p)}[effect]()
+
+
+def period(sequence):
+    """Seconds per round of a looping sequence, for phase shifts; None when it has no rounds."""
+    effect, p = sequence.get("effect", "flow"), sequence.get("params") or {}
+    if effect == "flow":
+        return sequence_seconds(sequence) if sequence.get("loop") else None
+    return p.get("period") if effect in ("color_loop", "breathe") else None
 
 
 class Library:
@@ -147,6 +390,21 @@ class Library:
             if sequence_id in self.data[collection]:
                 return collection, self.data[collection][sequence_id]
         raise SequenceError("That sequence no longer exists.")
+
+    def lookup(self, ref):
+        """A sequence id from its id or, for actions written by hand, its name (any case)."""
+        if any(ref in self.data[c] for c in SEQUENCES):
+            return ref
+        wanted = str(ref).strip().lower()
+        ids = [i for c in SEQUENCES for i, s in self.data[c].items() if s["name"].lower() == wanted]
+        if len(ids) > 1:
+            raise SequenceError(f"Several sequences are called “{ref}”. Use the ID shown in its editor.")
+        if not ids:
+            raise SequenceError(f"No sequence has the ID or name “{ref}”.")
+        return ids[0]
+
+    def is_system(self, sequence_id):
+        return any(self.data[c].get(sequence_id, {}).get("system") for c in SEQUENCES)
 
     def room_groups(self, topo):
         """Custom room groups plus every HA floor, as key → {"name", "areas", "floor"}."""
@@ -186,6 +444,9 @@ class Library:
                   "room_groups": "rg"}[collection]
         clean = {"id": item_id or new_id(prefix), "name": _name(item.get("name"))}
         clean.update(getattr(self, f"_clean_{collection}")(item, topo))
+        if collection in SEQUENCES:
+            # A system sequence is for actions and automations only: not in light popups or selects.
+            clean["system"] = item.get("system") is True
         return clean
 
     def _known_lights(self, lights, topo, what):
@@ -197,17 +458,26 @@ class Library:
         return list(dict.fromkeys(lights))
 
     def _clean_light_sequences(self, item, topo):
+        effect = item.get("effect", "flow")
+        if effect not in EFFECTS:
+            raise SequenceError(f"Unknown effect {effect!r}.")
+        clean = {"effect": effect, "loop": item.get("loop") is True, "on_finish": item.get("on_finish", "keep"),
+                 "lights": self._known_lights(item.get("lights", []), topo, "Paired lights"),
+                 "steps": [], "params": {}}
+        if clean["on_finish"] not in ("keep", "restore"):
+            raise SequenceError("When it ends, either keep the last step or restore the lights.")
+        if effect != "flow":
+            clean["params"] = clean_params(effect, item.get("params"))
+            clean["loop"] = effect in CONTINUOUS
+            if effect == "strobe":
+                clean["on_finish"] = "restore"
+            return clean
         steps = item.get("steps")
         if not isinstance(steps, list) or not steps:
             raise SequenceError("Add at least one step.")
         if len(steps) > MAX_STEPS:
             raise SequenceError(f"Use at most {MAX_STEPS} steps.")
-        clean = {"steps": [clean_step(step, i) for i, step in enumerate(steps)],
-                 "loop": item.get("loop") is True,
-                 "on_finish": item.get("on_finish", "keep"),
-                 "lights": self._known_lights(item.get("lights", []), topo, "Paired lights")}
-        if clean["on_finish"] not in ("keep", "restore"):
-            raise SequenceError("When it ends, either keep the last step or restore the lights.")
+        clean["steps"] = [clean_step(step, i) for i, step in enumerate(steps)]
         if clean["loop"] and sequence_seconds(clean) < MIN_LOOP_SECONDS:
             raise SequenceError(f"A looping sequence must take at least {MIN_LOOP_SECONDS} seconds per round.")
         return clean
@@ -430,7 +700,8 @@ class Library:
 
         def add(level, target, name, ids):
             rows = [{"id": i, "name": d[collection][i]["name"]}
-                    for collection in SEQUENCES for i in ids if i in d[collection]]
+                    for collection in SEQUENCES for i in ids
+                    if i in d[collection] and not d[collection][i].get("system")]
             if rows:
                 out.append({"level": level, "target": target, "name": name,
                             "sequences": sorted(rows, key=lambda r: r["name"].lower())})
@@ -453,8 +724,10 @@ class Library:
 
     def targets(self, topo):
         """Targets that get an "active sequence" entity: (level, target, name, [sequence ids]).
-        House always; room groups, rooms and light groups with sequences; paired lights."""
-        d = self.data
+        House always; room groups, rooms and light groups with sequences; paired lights.
+        System sequences are left out: they are for actions and automations."""
+        d = {c: {k: v for k, v in items.items() if not v.get("system")} if c in SEQUENCES else items
+             for c, items in self.data.items()}
         rows = [("house", HOUSE, "House", sorted(d["house_sequences"]))]
         for key, group in self.room_groups(topo).items():
             ids = sorted(s for s, v in d["room_group_sequences"].items() if v["room_group"] == key)

@@ -17,8 +17,8 @@
       "description": "Starts a sequence as the user who calls it. Lights it covers stop any other sequence first.",
       "fields": {
         "sequence_id": {
-          "name": "Sequence ID",
-          "description": "The sequence to start, as shown in the Sequences panel."
+          "name": "Sequence",
+          "description": "The sequence to start: its ID from the Sequences panel, or its exact name."
         },
         "entity_id": {
           "name": "Lights",
@@ -35,8 +35,8 @@
           "description": "One playing run, from a select entity's run_id attribute."
         },
         "sequence_id": {
-          "name": "Sequence ID",
-          "description": "Stops every run of this sequence."
+          "name": "Sequence",
+          "description": "Stops every run of this sequence (its ID or exact name)."
         },
         "entity_id": {
           "name": "Lights",

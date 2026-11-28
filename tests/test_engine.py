@@ -194,3 +194,57 @@ def test_resolved_plans_from_the_model_play():
         await eng.stop(sequence_id=room["id"])
         assert io.states == {"light.a": "a0", "light.b": "b0"}
     run(main())
+
+
+class AnyIO(FakeIO):
+    """Records every step, whatever its colour mode."""
+
+    async def apply(self, entity_id, step, context):
+        self.calls.append((entity_id, step, context))
+        self.states[entity_id] = step["mode"]
+
+
+def effect(effect_name, params, name="fx"):
+    library = model.Library()
+    return library.save("light_sequences", {"name": name, "effect": effect_name, "params": params},
+                        model.Topology(light_areas={}))
+
+
+def test_strobe_flashes_and_puts_the_light_back():
+    async def main():
+        io = AnyIO(**{"light.a": "warm"})
+        eng = engine.Engine(io)
+        sequence = effect("strobe", {"flashes": 2, "on": 0.3, "off": 0.3})
+        eng.start(resolved("light", "light.a", sequence, ["light.a"]), "u")
+        await settle(eng)
+        assert [step["mode"] for _, step, _ in io.calls] == ["hs", "off", "hs", "off"]
+        assert io.states["light.a"] == "warm" and io.restores == [({"light.a": "warm"}, "u")]
+    run(main())
+
+
+def test_chase_on_a_colour_loop_starts_every_light_at_once_out_of_phase():
+    async def main():
+        io = AnyIO()
+        eng = engine.Engine(io)
+        sequence = effect("color_loop", {"period": 12})
+        lights = ["light.a", "light.b", "light.c"]
+        eng.start(resolved("group", "g", sequence, lights, {"light.a": 0, "light.b": 3, "light.c": 6}), "u")
+        await asyncio.sleep(TICK * 3)
+        first = {e: step["hs"][0] for e, step, _ in io.calls}
+        assert first == {"light.a": 0, "light.b": 270, "light.c": 180}  # Each a quarter round behind.
+        await eng.stop()
+    run(main())
+
+
+def test_random_effects_use_the_engines_random_source():
+    async def main():
+        hues = []
+        for _ in range(2):
+            io = AnyIO()
+            eng = engine.Engine(io, rng=__import__("random").Random(7))
+            eng.start(resolved("light", "light.a", effect("candle", {"speed": 0.4}), ["light.a"]), "u")
+            await asyncio.sleep(TICK * 2)
+            await eng.stop()
+            hues.append(io.calls[0][1]["hs"][0])
+        assert hues[0] == hues[1]
+    run(main())

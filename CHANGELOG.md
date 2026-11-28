@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (2026-11-28)
+
+Effects, a timeline editor and system sequences.
+
+- **Eight effects** for light sequences: Flow (your own colours), Colour loop, Breathe, Candle (or fire), Twinkle (a palette), Sunrise (or sunset), Strobe and the light's own built-in effects. Each one works in groups, rooms, room groups and the house like any light sequence.
+- **Timeline editor** for Flow: click the bar to add a point, drag points to move them and their hold handles to hold a colour, and drag brightness dots up or down. Edit the selected point's colour, white, brightness, fade-in and hold below the timeline.
+- **Live preview** of every effect while you edit it.
+- **System sequences:** a switch on every sequence. A system sequence is only for actions and automations: it isn't offered in light popups and gets no select entity.
+- `light_sequencer.start` and `stop` accept a sequence's name as well as its ID.
+- Chases on looping effects start every light at once, each one a step behind the previous one, instead of waiting.
+- Generated effects never send a light more than about three commands a second.
+
 ## 0.2.0 (2026-11-28)
 
 A new step editor built from Home Assistant's own components.

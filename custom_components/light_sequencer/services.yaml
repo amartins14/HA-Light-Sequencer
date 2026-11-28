@@ -2,7 +2,7 @@ start:
   fields:
     sequence_id:
       required: true
-      example: "rs_1a2b3c4d5e"
+      example: "Doorbell flash"
       selector:
         text:
     entity_id:

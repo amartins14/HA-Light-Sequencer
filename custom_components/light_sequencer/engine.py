@@ -14,9 +14,10 @@ import asyncio
 from dataclasses import dataclass, field
 import itertools
 import logging
+import random
 import time
 
-from .model import step_seconds
+from .model import finishes_with_restore, is_continuous, period, step_seconds, stream
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,8 +54,9 @@ class Run:
 
 
 class Engine:
-    def __init__(self, io, on_change=None):
+    def __init__(self, io, on_change=None, rng=None):
         self._io = io
+        self._rng = rng or random.Random()  # For the random effects (candle, twinkle).
         self._on_change = on_change or (lambda: None)
         self._ids = itertools.count(1)
         self.runs = {}  # run_id → Run
@@ -142,23 +144,26 @@ class Engine:
     async def _play(self, run, entity_id, sequence, offset):
         loop = asyncio.get_running_loop()
         try:
-            if offset:
+            phase = 0.0
+            if offset and is_continuous(sequence):
+                # A chase on a looping effect: every light starts now, `offset` seconds behind the
+                # previous one. Random effects (candle, twinkle) are out of step anyway.
+                rounds = period(sequence)
+                phase = -offset % rounds if rounds else 0.0
+            elif offset:
                 await asyncio.sleep(offset)
-            while True:
-                for step in sequence["steps"]:
-                    began = loop.time()
-                    await self._io.apply(entity_id, step, run.context)
-                    # Time each step from when it was sent, so slow lights don't stretch the sequence.
-                    await asyncio.sleep(max(0.0, step_seconds(step) - (loop.time() - began)))
-                if not sequence.get("loop"):
-                    break
+            for step in stream(sequence, self._rng, phase):
+                began = loop.time()
+                await self._io.apply(entity_id, step, run.context)
+                # Time each step from when it was sent, so slow lights don't stretch the sequence.
+                await asyncio.sleep(max(0.0, step_seconds(step) - (loop.time() - began)))
         except asyncio.CancelledError:
             raise  # Stopped or taken over: whoever did that handles the light.
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Light Sequencer: %s stopped on %s: %s", run.name, entity_id, err)
             await self._finished(run, entity_id, restore=False)
             return
-        await self._finished(run, entity_id, restore=sequence.get("on_finish") == "restore")
+        await self._finished(run, entity_id, restore=finishes_with_restore(sequence))
 
     async def _finished(self, run, entity_id, restore):
         """A light reached the end of its sequence (or failed)."""

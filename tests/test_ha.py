@@ -212,6 +212,21 @@ async def check(hass):
     await hass.async_block_till_done()
     assert hass.states.get("select.house_sequence").state == "Off"
 
+    # A system sequence: not in popups or selects, but an automation starts it by name.
+    alert = await save("light_sequences", name="Doorbell flash", effect="strobe", system=True,
+                       lights=["light.tv"], params={"flashes": 1, "on": 0.3, "off": 0.3})
+    await hass.async_block_till_done()
+    popup = await ws(hass, guest, "for_light", entity_id="light.tv")
+    assert "Doorbell flash" not in [s["name"] for level in popup["levels"] for s in level["sequences"]]
+    assert "Doorbell flash" not in hass.states.get("select.tv_sequence").attributes["options"]
+    COMMANDS.clear()
+    await hass.services.async_call(DOMAIN, "start", {"sequence_id": "doorbell flash"}, blocking=True)
+    await asyncio.sleep(1)
+    await hass.async_block_till_done()
+    assert [(c[0], c[1]) for c in COMMANDS[:2]] == [("light.tv", "turn_on"), ("light.tv", "turn_off")]
+    assert light(hass, "light.tv") == before["light.tv"], "a strobe puts the light back"
+    assert alert["id"] not in [r["sequence_id"] for r in (await ws(hass, admin, "state"))["runs"]]
+
     # The select entities start and stop too, as the user who picks the option.
     await hass.services.async_call("select", "select_option", {"entity_id": "select.first_sequence",
                                                                "option": "Upstairs"}, blocking=True,

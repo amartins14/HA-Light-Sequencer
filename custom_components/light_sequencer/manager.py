@@ -116,7 +116,8 @@ class Manager:
 
     # ---- playing -------------------------------------------------------------------------
     async def start(self, sequence_id, context, entity_ids=None):
-        """Start a sequence as the user in `context`; returns the run id."""
+        """Start a sequence (by id or name) as the user in `context`; returns the run id."""
+        sequence_id = self.library.lookup(sequence_id)
         resolved = self.library.resolve(sequence_id, self.topology(), entity_ids)
         missing = [e for e in resolved["plan"] if self.hass.states.get(e) is None]
         if missing:
@@ -128,6 +129,8 @@ class Manager:
 
     async def stop(self, context, run_id=None, sequence_id=None, entity_ids=None):
         engine = self.engine
+        if run_id is None and sequence_id is not None:
+            sequence_id = self.library.lookup(sequence_id)
         if run_id is not None:
             lights = list(engine.runs[run_id].tasks) if run_id in engine.runs else []
         elif sequence_id is not None:
