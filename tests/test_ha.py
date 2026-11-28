@@ -129,8 +129,8 @@ async def check(hass):
     assert "light-sequencer" in hass.data["frontend_panels"]
     assert hass.states.get("select.house_sequence").state == "Off"
 
-    # Admin-only editing.
-    assert (await ws(hass, guest, "state"))["error"] == "unauthorized"
+    # Anyone may open the panel; only admins edit.
+    assert hass.data["frontend_panels"]["light-sequencer"].require_admin is False
     assert (await ws(hass, guest, "save", collection="light_groups", item={}))["error"] == "unauthorized"
     state = await ws(hass, admin, "state")
     assert {l["entity_id"] for l in state["lights"]} == {"light.sofa", "light.tv", "light.bed"}
@@ -167,6 +167,18 @@ async def check(hass):
         assert hass.states.get(entity_id).state == "Off", entity_id
     assert hass.states.get("select.house_sequence").attributes["options"] == ["Off", "All"]
 
+    # A non-admin sees only what covers lights they can see, trimmed to those lights.
+    seen = await ws(hass, guest, "state")
+    assert seen["can_edit"] is False and state["can_edit"] is True
+    assert [(l["entity_id"], l["can_control"]) for l in seen["lights"]] == [("light.tv", True)]
+    assert [a["id"] for a in seen["areas"]] == [living.id]
+    assert {g["id"] for g in seen["room_group_list"]} == {f"floor:{ground.floor_id}", everywhere["id"]}
+    assert seen["room_groups"][everywhere["id"]]["areas"] == [living.id]
+    assert seen["light_groups"][pair["id"]]["lights"] == ["light.tv"]
+    assert {s["name"] for c in ("light_sequences", "group_sequences", "room_sequences", "room_group_sequences",
+                                "house_sequences") for s in seen[c].values()} ==         {"Pulse", "TV warm", "Chase", "Party", "Evening", "All"}, "Night and Upstairs cover only the bedroom"
+    assert all(s["can_play"] for s in seen["room_sequences"].values())
+
     # The light's popup: every level that has a sequence covering this light.
     popup = await ws(hass, guest, "for_light", entity_id="light.tv")
     assert [(l["level"], l["name"]) for l in popup["levels"]] == [
@@ -191,12 +203,21 @@ async def check(hass):
     await asyncio.sleep(HOLD)
     assert light(hass, "light.tv")[2] == 2200 and COMMANDS[-1][3] == guest.id
     assert hass.states.get("select.living_sequence").attributes["lights"] == ["light.sofa"]
-    # ...but not sequences on lights they can't control, nor stop those.
-    refused = await ws(hass, guest, "start", sequence_id=house["id"])
+    # ...but not sequences only on lights they can't control, nor stop those.
+    refused = await ws(hass, guest, "start", sequence_id=night["id"])
     assert refused["error"] == "unauthorized"
     assert (await ws(hass, guest, "stop", run_id=started["run_id"]))["error"] == "unauthorized"
     # Stopping the guest's run restores the TV as it was before the room took it.
     assert (await ws(hass, guest, "stop", run_id=mine["run_id"]))["restored"] == ["light.tv"]
+    assert light(hass, "light.tv") == before["light.tv"]
+
+    # A house sequence started by the guest plays only on the light they control.
+    COMMANDS.clear()
+    partial = await ws(hass, guest, "start", sequence_id=house["id"])
+    await asyncio.sleep(HOLD)
+    run = next(r for r in (await ws(hass, admin, "state"))["runs"] if r["run_id"] == partial["run_id"])
+    assert run["lights"] == ["light.tv"] and {c[0] for c in COMMANDS if c[3] == guest.id} == {"light.tv"}
+    assert (await ws(hass, guest, "stop", sequence_id=house["id"]))["restored"] == ["light.tv"]
     assert light(hass, "light.tv") == before["light.tv"]
 
     # A house sequence takes over the rest; stopping it puts every light back.

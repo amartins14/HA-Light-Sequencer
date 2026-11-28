@@ -114,15 +114,35 @@ class Manager:
     def can_read(self, user, entity_id):
         return user is None or user.permissions.check_entity(entity_id, POLICY_READ)
 
+    def can_control(self, user, entity_id):
+        return user is None or user.permissions.check_entity(entity_id, POLICY_CONTROL)
+
+    def _yours(self, user, lights):
+        """The lights in `lights` that `user` may control; refuses when that is none of them.
+        Sequences that span lights a user can't control play (or stop) on the rest."""
+        lights = list(lights)
+        mine = [e for e in lights if self.can_control(user, e)]
+        if lights and not mine:
+            raise Unauthorized(perm_category="entities", permission=POLICY_CONTROL, entity_id=lights[0])
+        return mine
+
     # ---- playing -------------------------------------------------------------------------
     async def start(self, sequence_id, context, entity_ids=None):
         """Start a sequence (by id or name) as the user in `context`; returns the run id."""
         sequence_id = self.library.lookup(sequence_id)
         resolved = self.library.resolve(sequence_id, self.topology(), entity_ids)
+        user = await self.user(context.user_id)
+        if user is not None and not user.is_admin and not entity_ids:
+            # Lights the user can't control are left out; lights they chose by name are not.
+            mine = self._yours(user, resolved["plan"])
+            resolved["plan"] = {e: v for e, v in resolved["plan"].items()
+                                if e in mine and self.hass.states.get(e) is not None}
+            if not resolved["plan"]:
+                raise SequenceError("None of its lights are available.")
         missing = [e for e in resolved["plan"] if self.hass.states.get(e) is None]
         if missing:
             raise SequenceError(f"Not found: {', '.join(missing)}.")
-        self.require(await self.user(context.user_id), resolved["plan"])
+        self.require(user, resolved["plan"])
         # A child context: the logbook shows who started it; HA checks that user's permissions.
         run_context = Context(user_id=context.user_id, parent_id=context.id)
         return self.engine.start(resolved, run_context)
@@ -139,7 +159,14 @@ class Manager:
             lights = [e for e in entity_ids if e in engine.owner]
         else:
             lights = list(engine.owner)
-        self.require(await self.user(context.user_id), lights)
+        user = await self.user(context.user_id)
+        if user is not None and not user.is_admin and entity_ids is None and (run_id or sequence_id):
+            # A run or sequence that spans other people's lights stops only on this user's.
+            run_id, sequence_id, entity_ids = None, None, self._yours(user, lights)
+            if not entity_ids:
+                return []
+            lights = entity_ids
+        self.require(user, lights)
         return await engine.stop(run_id=run_id, sequence_id=sequence_id, entity_ids=entity_ids,
                                  context=Context(user_id=context.user_id, parent_id=context.id))
 

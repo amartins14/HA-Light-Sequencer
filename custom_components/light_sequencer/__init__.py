@@ -71,7 +71,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass=hass, webcomponent_name="light-sequencer-panel", frontend_url_path=PANEL_URL,
         sidebar_title="Sequences", sidebar_icon="mdi:string-lights",
-        module_url=f"{ASSETS}/panel.js?v={VERSION}", require_admin=True, config={"version": VERSION})
+        module_url=f"{ASSETS}/panel.js?v={VERSION}", require_admin=False, config={"version": VERSION})
     # Adds a "Sequences" section to HA's own light popup.
     frontend.add_extra_js_url(hass, MORE_INFO_JS)
     return True

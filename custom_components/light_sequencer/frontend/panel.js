@@ -789,6 +789,7 @@ class LightSequencerPanel extends HTMLElement {
     const node = this.node;
     const collection = COLLECTION[node.type];
     const sequences = this.sequencesOf(node);
+    const canEdit = this.data.can_edit !== false;
     const tools = [];
     if (node.type === 'house') tools.push(el('button', {class: 'act', onclick: () => this.newItem('room_groups')}, icon('plus'), 'New room group'));
     if (node.type === 'room') tools.push(el('button', {class: 'act', onclick: () => this.newItem('light_groups')}, icon('plus'), 'New light group'));
@@ -805,6 +806,7 @@ class LightSequencerPanel extends HTMLElement {
       }
     }
     const canCreate = this.canCreate(node);
+    if (!canEdit) tools.length = 0;
     const intro = {
       library: 'Steps of colour, brightness and timing. Pair one with lights, or leave it unpaired to offer it on every light.',
       light: 'Light sequences that can play on this light: those paired with it, and unpaired ones.',
@@ -819,11 +821,12 @@ class LightSequencerPanel extends HTMLElement {
       el('div', {class: 'kicker'}, LEVEL[node.type]),
       el('h1', {}, this.nodeName(node)),
       el('div', {class: 'note'}, intro),
+      canEdit ? null : el('div', {class: 'note'}, 'You can play sequences on the lights you can control. An admin creates and changes them.'),
       tools.length ? el('div', {class: 'bar'}, tools) : null,
       el('div', {class: 'bar'}, el('h2', {style: 'margin:12px 0 0'}, 'Sequences'), el('span', {class: 'spacer'}),
-        el('button', {class: 'act primary', disabled: !canCreate.ok, title: canCreate.why || null,
-          onclick: () => this.newItem(collection)}, icon('plus'), 'New sequence')),
-      canCreate.ok ? null : el('div', {class: 'note'}, canCreate.why),
+        canEdit ? el('button', {class: 'act primary', disabled: !canCreate.ok, title: canCreate.why || null,
+          onclick: () => this.newItem(collection)}, icon('plus'), 'New sequence') : null),
+      canCreate.ok || !canEdit ? null : el('div', {class: 'note'}, canCreate.why),
       el('div', {class: 'list', style: 'margin-top:12px'},
         rows.length ? rows : el('div', {class: 'empty'}, 'No sequences here yet.')),
       this.error ? el('div', {class: 'error', role: 'alert'}, this.error) : null);
@@ -843,7 +846,11 @@ class LightSequencerPanel extends HTMLElement {
 
   sequenceRow(collection, s) {
     const playing = this.runsOf(s.id).length > 0;
-    const playable = collection !== 'light_sequences' || this.node.type === 'light' || s.lights.length > 0;
+    const canEdit = this.data.can_edit !== false;
+    const onLight = collection === 'light_sequences' && this.node.type === 'light';
+    const mine = onLight ? this.light(this.node.id)?.can_control !== false : s.can_play !== false;
+    const playable = mine && (collection !== 'light_sequences' || onLight || s.lights.length > 0);
+    const why = !mine ? 'You can’t control its lights' : 'Pair it with lights, or play it from a light';
     return el('div', {class: 'item'},
       el('div', {class: 'text'},
         el('div', {class: 'name'}, s.name, s.system ? el('span', {class: 'badge', title: 'Only for actions and automations'}, 'System') : null,
@@ -851,11 +858,11 @@ class LightSequencerPanel extends HTMLElement {
         el('div', {class: 'sub'}, this.summary(collection, s)),
         collection === 'light_sequences' ? el('div', {class: 'swatches'}, sampleColors(s).map(([color, weight]) =>
           el('span', {style: `background:${color};flex:${weight}`}))) : null),
-      iconButton('play', playable ? `Play ${s.name}` : 'Pair it with lights, or play it from a light', () => this.play(collection, s),
+      iconButton('play', playable ? `Play ${s.name}` : why, () => this.play(collection, s),
         {disabled: !playable, on: playing}),
       iconButton('stop', `Stop ${s.name}`, () => this.stop(s), {disabled: !playing}),
-      iconButton('edit', `Edit ${s.name}`, () => this.edit(collection, s)),
-      iconButton('delete', `Delete ${s.name}`, () => this.remove(collection, s)));
+      canEdit ? iconButton('edit', `Edit ${s.name}`, () => this.edit(collection, s)) : null,
+      canEdit ? iconButton('delete', `Delete ${s.name}`, () => this.remove(collection, s)) : null);
   }
 
   // ---- editors ---------------------------------------------------------------------------

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.4.0-18BCF2?style=for-the-badge" alt="Version 0.4.0">
+  <img src="https://img.shields.io/badge/version-0.5.0-18BCF2?style=for-the-badge" alt="Version 0.5.0">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -28,7 +28,7 @@ Light effects and sequences for Home Assistant at five nested levels: **light**,
 
 Where two parts of one sequence cover the same light, the more specific choice wins: a light's own choice beats its group's, and a room's beats its room group's.
 
-> Status: early (0.4). Every colour setting takes a colour (Home Assistant's colour wheel) or a white (its colour temperature slider), with quick picks of both. Each light sequence shows a live preview while you edit it.
+> Status: early (0.5). Every colour setting takes a colour (Home Assistant's colour wheel) or a white (its colour temperature slider), with quick picks of both. Each light sequence shows a live preview while you edit it.
 
 ## Install
 
@@ -40,9 +40,11 @@ Requires Home Assistant **2026.10** or newer.
 
 ## Use
 
-### The Sequences panel (administrators)
+### The Sequences panel
 
 The left side is a tree: **Light sequences** (all of them), then **House** → room groups and floors → rooms → light groups → lights. Pick a node to see its sequences, play or stop them, edit them, or create new ones.
+
+Every user has the panel in the sidebar; an admin can hide it per user (*Settings → People*, or a page-access tool such as Access Manager). Only admins create, edit and delete. Other users see only the rooms, groups, lights and sequences that cover lights they can read, without system sequences, and can play and stop them.
 
 A typical build, bottom-up:
 1. **Light sequences:** create one and pick its [effect](#effects), for example a colour loop or your own colours one after another. Pair it with lights to offer it only there, or leave it unpaired to offer it on every light.
@@ -79,7 +81,7 @@ Turn on **System sequence** in any sequence's editor for sequences that only aut
 
 Open any light, from a dashboard or anywhere else. Below the controls, a **Sequences** section lists the levels that have a sequence covering that light: *This light*, its *Group*s, its *Room*, its *Room group*s and *House*. Pick a level, then press ▶ or ■. *Playing here* marks what currently drives this light.
 
-Users see the section only for lights they can read. Play and stop need control of **every** light the sequence would touch.
+Users see the section only for lights they can read. An admin plays a sequence on all its lights. Other users play it only on the lights they can control and the rest are left alone; a sequence with none of their lights is refused. Stopping works the same way: a non-admin stops a sequence only on their own lights.
 
 The section extends Home Assistant's own popup. It hooks the `more-info-light` element through Lit's public `updated` lifecycle and adds one element. If a future Home Assistant release changes that element, the section stops appearing and nothing else changes.
 

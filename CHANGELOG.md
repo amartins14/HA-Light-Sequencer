@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (2026-11-28)
+
+The Sequences panel for everyone.
+
+- **Every user** can open *Sequences* from the sidebar. Admins still create, edit and delete; other users see and play.
+- **Non-admins see only what's theirs:** rooms, light groups, lights and sequences that cover lights they can read, trimmed to those lights. System sequences are hidden from them.
+- **Playing on part of a sequence:** when a non-admin plays a group, room, room group or house sequence, it plays on the lights they can control and leaves the others alone. Only a sequence with none of their lights is refused. Stopping works the same way, on their lights only.
+
 ## 0.4.0 (2026-11-28)
 
 An easier light sequence editor, and whites everywhere.
