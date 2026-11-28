@@ -1,4 +1,22 @@
-# Light Sequencer
+<h1 align="center">Light Sequencer</h1>
+
+<p align="center">
+  <b>Light effects and sequences for Home Assistant, from one lamp to the whole house.</b><br>
+  Build them in a <b>Sequences</b> panel; start them from any light&#39;s own popup.
+</p>
+
+<p align="center">
+  <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
+  <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
+  <img src="https://img.shields.io/badge/version-0.1.0-18BCF2?style=for-the-badge" alt="Version 0.1.0">
+  <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
+  <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
+</p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=amartins14&repository=HA-Light-Sequencer&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open this repository in the Home Assistant Marketplace"></a>
+  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=light_sequencer"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add the Light Sequencer integration"></a>
+</p>
 
 Light effects and sequences for Home Assistant at five nested levels: **light**, **light group**, **room**, **room group** and **house**. Home Assistant plays them itself. You build them in a **Sequences** sidebar panel and start them from each light's own popup.
 
@@ -14,7 +32,7 @@ Where two parts of one sequence cover the same light, the more specific choice w
 
 ## Install
 
-**HACS:** add this repository as a custom repository (category *Integration*), install **Light Sequencer** and restart Home Assistant. Then go to Settings → Devices & services → Add integration → **Light Sequencer**.
+**HACS:** use the button above, or in HACS open ⋮ → *Custom repositories*, add `https://github.com/amartins14/HA-Light-Sequencer` as an *Integration*, install **Light Sequencer** and restart Home Assistant. Then go to Settings → Devices & services → Add integration → **Light Sequencer**.
 
 **Manual:** copy `custom_components/light_sequencer` into your `config/custom_components/`, restart, and add the integration.
 
@@ -68,6 +86,15 @@ docker run --rm -v "$PWD:/work" -w /work --entrypoint sh ghcr.io/home-assistant/
 - `tests/test_model.py` and `tests/test_engine.py` cover the levels, validation, resolution, conflicts, snapshots and restore. They need no Home Assistant.
 - `tests/test_ha.py` boots a real Home Assistant with test lights (`tests/fake_light`). It sets the integration up through its config flow, builds every level through the websocket API, checks permissions, the select entities and the actions, then reloads and unloads. It is skipped when Home Assistant isn't installed.
 
+CI runs these on Home Assistant 2026.10.1 and 2026.11.3, plus hassfest and the HACS check. Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Support
+
+Light Sequencer is free and open source. If it is useful to you, you can buy me a coffee on
+[Ko-fi](https://ko-fi.com/amdeploy). Bugs and ideas go in
+[issues](https://github.com/amartins14/HA-Light-Sequencer/issues); security problems through
+[SECURITY.md](SECURITY.md).
+
 ## License
 
-MIT
+[MIT](LICENSE).
