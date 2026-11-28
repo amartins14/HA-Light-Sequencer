@@ -5,8 +5,11 @@ const LEVEL = {library: 'Light sequences', light: 'Light', group: 'Light group',
   room_group: 'Room group', house: 'House'};
 const COLLECTION = {library: 'light_sequences', light: 'light_sequences', group: 'group_sequences',
   room: 'room_sequences', room_group: 'room_group_sequences', house: 'house_sequences'};
-const MODES = [['hs', 'Color (hue/saturation)'], ['rgb', 'Color (RGB)'], ['color_temp', 'White (color temperature)'],
-  ['brightness', 'Brightness only'], ['off', 'Off']];
+const STEP_MODES = [['hs', 'Color', 'palette'], ['color_temp', 'White', 'thermometer'],
+  ['brightness', 'Brightness', 'brightness'], ['off', 'Off', 'power']];
+const PRESETS = [['Red', 0, 100], ['Orange', 30, 100], ['Yellow', 55, 100], ['Green', 120, 100], ['Cyan', 180, 100],
+  ['Blue', 230, 100], ['Purple', 275, 100], ['Pink', 320, 80], ['Warm glow', 35, 60], ['White', 0, 0]];
+const WHEEL = 'ha-hs-color-picker';
 const ICONS = {
   chevron: 'M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z',
   down: 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
@@ -22,6 +25,11 @@ const ICONS = {
   room: 'M21,10.12H14.22L16.96,7.3C14.23,4.6 9.81,4.5 7.08,7.2C4.35,9.91 4.35,14.28 7.08,17C9.81,19.7 14.23,19.7 16.96,17C18.32,15.65 19,14.08 19,12.1H21C21,14.08 20.12,16.65 18.36,18.39C14.85,21.87 9.15,21.87 5.64,18.39C2.14,14.92 2.11,9.28 5.62,5.81C9.13,2.34 14.76,2.34 18.27,5.81L21,3V10.12Z',
   group: 'M8,2A5,5 0 0,0 3,7C3,8.86 4,10.5 5.5,11.35V14A1,1 0 0,0 6.5,15H9.5A1,1 0 0,0 10.5,14V11.35C12,10.5 13,8.86 13,7A5,5 0 0,0 8,2M16,4A5,5 0 0,0 14.27,4.31C15.36,5.6 16,7.26 16,9C16,10.69 15.4,12.33 14.31,13.61L15.5,14V16A1,1 0 0,0 16.5,17H19.5A1,1 0 0,0 20.5,16V13.35C22,12.5 23,10.86 23,9A5,5 0 0,0 16,4M6.5,16A1,1 0 0,0 5.5,17V18A1,1 0 0,0 6.5,19H9.5A1,1 0 0,0 10.5,18V17A1,1 0 0,0 9.5,16H6.5Z',
   light: 'M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z',
+  palette: 'M17.5,12A1.5,1.5 0 0,1 16,10.5A1.5,1.5 0 0,1 17.5,9A1.5,1.5 0 0,1 19,10.5A1.5,1.5 0 0,1 17.5,12M14.5,8A1.5,1.5 0 0,1 13,6.5A1.5,1.5 0 0,1 14.5,5A1.5,1.5 0 0,1 16,6.5A1.5,1.5 0 0,1 14.5,8M9.5,8A1.5,1.5 0 0,1 8,6.5A1.5,1.5 0 0,1 9.5,5A1.5,1.5 0 0,1 11,6.5A1.5,1.5 0 0,1 9.5,8M6.5,12A1.5,1.5 0 0,1 5,10.5A1.5,1.5 0 0,1 6.5,9A1.5,1.5 0 0,1 8,10.5A1.5,1.5 0 0,1 6.5,12M12,3A9,9 0 0,0 3,12A9,9 0 0,0 12,21A1.5,1.5 0 0,0 13.5,19.5C13.5,19.11 13.35,18.76 13.11,18.5C12.88,18.23 12.73,17.88 12.73,17.5A1.5,1.5 0 0,1 14.23,16H16A5,5 0 0,0 21,11C21,6.58 16.97,3 12,3Z',
+  thermometer: 'M15 13V5A3 3 0 0 0 9 5V13A5 5 0 1 0 15 13M12 4A1 1 0 0 1 13 5V8H11V5A1 1 0 0 1 12 4Z',
+  brightness: 'M12,18V6A6,6 0 0,1 18,12A6,6 0 0,1 12,18M20,15.31L23.31,12L20,8.69V4H15.31L12,0.69L8.69,4H4V8.69L0.69,12L4,15.31V20H8.69L12,23.31L15.31,20H20V15.31Z',
+  power: 'M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13',
+  copy: 'M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z',
   library: 'M4,6H2V20A2,2 0 0,0 4,22H18V20H4V6M20,2H8A2,2 0 0,0 6,4V16A2,2 0 0,0 8,18H20A2,2 0 0,0 22,16V4A2,2 0 0,0 20,2M20,16H8V4H20V16M10,9H18V11H10V9M10,12H14V14H10V12M10,6H18V8H10V6Z',
 };
 
@@ -32,7 +40,7 @@ const CSS = `
 header{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;background:var(--app-header-background-color,var(--primary-color));
   color:var(--app-header-text-color,#fff);font-size:20px}
 header .title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.layout{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:var(--gap);padding:var(--gap);height:calc(100% - 56px)}
+.layout{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:var(--gap);padding:var(--gap);height:calc(100% - 56px)}
 .card{background:var(--card-background-color);border-radius:var(--ha-card-border-radius,12px);
   border:1px solid var(--divider-color,rgba(127,127,127,.2));overflow:auto}
 nav.card{padding:8px 0}
@@ -73,36 +81,47 @@ button.icon:disabled{opacity:.35;cursor:default}
 .swatches{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:6px;max-width:220px}
 .swatches span{flex:1}
 .empty{color:var(--secondary-text-color);padding:16px 14px;font-size:14px}
-label.field{display:block;margin:14px 0 0;font-size:13px;color:var(--secondary-text-color)}
-input,select{font:inherit;font-size:15px;color:var(--primary-text-color);background:var(--secondary-background-color,#f5f5f5);
-  border:1px solid var(--divider-color,rgba(127,127,127,.3));border-radius:8px;padding:8px 10px;min-height:40px}
-label.field input,label.field select{display:block;width:100%;margin-top:4px}
-input[type=checkbox]{min-height:0;width:18px;height:18px;accent-color:var(--primary-color)}
-input[type=color]{padding:2px;width:48px}
-.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 16px;margin-top:6px}
-.checks label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px}
-.checks .area{grid-column:1/-1;font-size:12px;color:var(--secondary-text-color);margin-top:8px;text-transform:uppercase;letter-spacing:.05em}
-.inline{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:14px}
-.inline label{display:flex;align-items:center;gap:8px;font-size:14px}
-.steps{display:flex;flex-direction:column;gap:8px;margin-top:8px}
-.step{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;padding:10px;border-radius:10px;
-  border:1px solid var(--divider-color,rgba(127,127,127,.2))}
-.step .num{align-self:center;width:24px;text-align:center;color:var(--secondary-text-color);font-size:13px}
-.step label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--secondary-text-color)}
-.step input[type=number]{width:84px}
-.step input[type=range]{width:140px;padding:0;min-height:40px;background:none;border:0}
-.step .chip{width:28px;height:28px;border-radius:50%;align-self:center;border:1px solid var(--divider-color)}
-.step .tools{margin-left:auto;display:flex}
-.assign{display:grid;grid-template-columns:minmax(120px,1fr) minmax(160px,2fr);gap:8px 16px;align-items:center;margin-top:8px}
-.assign .who{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px}
-.assign .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+code{font-family:var(--ha-font-family-code,monospace);font-size:13px}
+.fields{display:grid;gap:16px;margin-top:16px;max-width:720px}
+.fields.two{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));max-width:none}
+ha-selector{display:block}
+.total{font-size:13px;color:var(--secondary-text-color);margin-top:16px}
+.strip{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:10px;gap:2px}
+.strip span{min-width:4px}
+.steps{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.step{padding:8px 12px 16px;border-radius:12px;border:1px solid var(--divider-color,rgba(127,127,127,.2));
+  background:var(--card-background-color)}
+.step-head{display:flex;align-items:center;gap:10px}
+.step-title{font-weight:500;white-space:nowrap}
+.step-head .spacer{min-width:0}
+.swatch{width:24px;height:24px;border-radius:50%;flex:none;border:1px solid var(--divider-color,rgba(127,127,127,.3))}
+.modes{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 16px}
+.mode{font:inherit;font-size:14px;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;
+  border-radius:18px;cursor:pointer;border:1px solid var(--divider-color,rgba(127,127,127,.3));background:none;
+  color:var(--primary-text-color)}
+.mode svg{width:18px;height:18px}
+.mode[aria-checked="true"]{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,#fff)}
+.step-body{display:grid;gap:16px}
+.step-body.with-color{grid-template-columns:auto minmax(0,1fr);align-items:start}
+.controls{display:flex;flex-direction:column;gap:16px;min-width:0}
+.timing{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.color{display:flex;flex-direction:column;align-items:center;gap:12px;width:220px}
+.color ha-hs-color-picker{display:block;width:220px;height:220px}
+.color ha-selector{width:100%}
+.presets{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.preset{width:28px;height:28px;border-radius:50%;cursor:pointer;padding:0;
+  border:1px solid var(--divider-color,rgba(127,127,127,.4))}
+.preset:focus-visible,.mode:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .error{color:var(--error-color,#db4437);margin-top:12px;font-size:14px}
 .note{color:var(--secondary-text-color);font-size:13px;margin-top:6px;line-height:1.4}
 @media (max-width: 800px){
   .layout{grid-template-columns:1fr;height:auto;padding:12px 16px}
   nav.card{max-height:40vh}
-  .assign{grid-template-columns:1fr}
-  .assign .who{margin-top:6px}
+}
+main.card{container-type:inline-size}
+@container (max-width: 560px){
+  .step-body.with-color{grid-template-columns:1fr}
+  .color{width:100%}
 }`;
 
 function el(tag, attrs = {}, ...children) {
@@ -131,7 +150,7 @@ function icon(name) {
 }
 
 function iconButton(name, label, onclick, extra = {}) {
-  return el('button', {class: `icon${extra.on ? ' on' : ''}`, title: label, 'aria-label': label, onclick,
+  return el('button', {type: 'button', class: `icon${extra.on ? ' on' : ''}`, title: label, 'aria-label': label, onclick,
     disabled: extra.disabled}, icon(name));
 }
 
@@ -152,11 +171,47 @@ function stepColor(step) {
   return `hsl(45 20% ${20 + 60 * b}%)`;
 }
 
-function hexToRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+// Hue 0-360 and saturation 0-100 at full value, to and from RGB 0-255.
+function hsToRgb([h, s]) {
+  const sat = s / 100;
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - sat * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return [f(5), f(3), f(1)];
 }
-const rgbToHex = rgb => `#${rgb.map(c => Number(c).toString(16).padStart(2, '0')).join('')}`;
+
+function rgbToHs([r, g, b]) {
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  let h = 0;
+  if (delta) {
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  return [Math.round(h), max ? Math.round((delta / max) * 100) : 0];
+}
+
+// The colour wheel ships with HA's light popup rather than its core bundle. Rendering a hidden
+// popup body for a light once makes HA load it, without opening anything.
+let wheelLoading = null;
+function loadWheel(hass) {
+  if (customElements.get(WHEEL)) return Promise.resolve(true);
+  if (wheelLoading) return wheelLoading;
+  if (!customElements.get('more-info-content')) return Promise.resolve(false);
+  const stateObj = Object.values(hass.states).find(s => s.entity_id.startsWith('light.')) || {
+    entity_id: 'light.light_sequencer', state: 'on', context: {}, last_changed: '', last_updated: '',
+    attributes: {supported_color_modes: ['hs'], color_mode: 'hs', hs_color: [0, 100], brightness: 255}};
+  const holder = el('div', {style: 'display:none', 'aria-hidden': 'true'});
+  const content = document.createElement('more-info-content');
+  content.hass = hass;
+  content.stateObj = stateObj;
+  holder.append(content);
+  document.body.append(holder);
+  wheelLoading = Promise.race([customElements.whenDefined(WHEEL), new Promise(r => setTimeout(r, 8000))])
+    .then(() => !!customElements.get(WHEEL))
+    .finally(() => holder.remove());
+  return wheelLoading;
+}
 
 class LightSequencerPanel extends HTMLElement {
   constructor() {
@@ -167,12 +222,15 @@ class LightSequencerPanel extends HTMLElement {
     this.editor = null; // {collection, item, isNew}
     this.error = '';
     this.collapsed = new Set();
+    this._selectors = []; // HA pickers in the open editor; they need fresh `hass`.
+    this._wheelWaiters = []; // Colour pickers to upgrade once HA's colour wheel has loaded.
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
     if (this._menu) { this._menu.hass = hass; }
+    for (const node of this._selectors) node.hass = hass;
     if (first) this.load().then(() => this.subscribe());
   }
 
@@ -295,7 +353,19 @@ class LightSequencerPanel extends HTMLElement {
   }
 
   edit(collection, item, isNew = false) {
-    this.editor = {collection, item: clone(item), isNew};
+    item = clone(item);
+    if (collection === 'light_sequences') {
+      // The editor offers one colour picker; older RGB steps become the same colour as hue/saturation.
+      for (const step of item.steps) {
+        if (step.mode === 'rgb') { step.hs = rgbToHs(step.rgb || [255, 255, 255]); step.mode = 'hs'; delete step.rgb; }
+      }
+      loadWheel(this._hass).then(() => {
+        const waiting = this._wheelWaiters;
+        this._wheelWaiters = [];
+        waiting.forEach(fill => fill());
+      });
+    }
+    this.editor = {collection, item, isNew};
     this.error = '';
     this.render();
   }
@@ -465,11 +535,40 @@ class LightSequencerPanel extends HTMLElement {
   }
 
   // ---- editors ---------------------------------------------------------------------------
+  // The forms use Home Assistant's own `ha-selector` (the same pickers as automations and
+  // blueprints) and, for colour, the wheel from HA's light popup.
+  sel(selector, value, onChange, options = {}) {
+    const node = document.createElement('ha-selector');
+    node.hass = this._hass;
+    node.selector = selector;
+    node.value = value;
+    node.required = !!options.required;
+    if (options.label) node.label = options.label;
+    if (options.helper) node.helper = options.helper;
+    if (options.class) node.className = options.class;
+    node.addEventListener('value-changed', event => {
+      event.stopPropagation();
+      node.value = event.detail.value;
+      onChange(event.detail.value);
+    });
+    this._selectors.push(node);
+    return node;
+  }
+
+  choose(options, value, onChange, label) {
+    return this.sel({select: {mode: 'dropdown', options: [{value: '', label: 'Nothing'},
+      ...options.map(o => ({value: o.id, label: o.name}))]}}, value || '', v => onChange(v || null), {label});
+  }
+
   editorView() {
     const {collection, item, isNew} = this.editor;
     const titles = {light_sequences: 'light sequence', group_sequences: 'group sequence', room_sequences: 'room sequence',
       room_group_sequences: 'room group sequence', house_sequences: 'house sequence', light_groups: 'light group',
       room_groups: 'room group'};
+    if (!customElements.get('ha-selector')) {
+      return el('div', {class: 'error'}, 'This Home Assistant version doesn’t offer the form components this editor uses.');
+    }
+    const heading = el('h1', {}, item.name || (isNew ? 'Untitled' : ''));
     const body = {
       light_sequences: () => this.lightSequenceForm(item),
       group_sequences: () => this.groupSequenceForm(item),
@@ -481,11 +580,11 @@ class LightSequencerPanel extends HTMLElement {
     }[collection]();
     return el('form', {onsubmit: event => { event.preventDefault(); this.save(); }},
       el('div', {class: 'kicker'}, `${isNew ? 'New' : 'Edit'} ${titles[collection]}`),
-      el('h1', {}, item.name || (isNew ? 'Untitled' : '')),
-      item.id ? el('div', {class: 'note'}, `ID for actions and automations: ${item.id}`) : null,
-      el('label', {class: 'field'}, 'Name',
-        el('input', {value: item.name, required: true, maxlength: 80, autocomplete: 'off',
-          oninput: e => { item.name = e.target.value; }})),
+      heading,
+      item.id ? el('div', {class: 'note'}, 'ID for actions and automations: ', el('code', {}, item.id)) : null,
+      el('div', {class: 'fields'},
+        this.sel({text: {}}, item.name, v => { item.name = v || ''; heading.textContent = item.name || 'Untitled'; },
+          {label: 'Name', required: true})),
       body,
       this.error ? el('div', {class: 'error', role: 'alert'}, this.error) : null,
       el('div', {class: 'bar', style: 'margin-top:24px'},
@@ -493,146 +592,170 @@ class LightSequencerPanel extends HTMLElement {
         el('button', {class: 'act', type: 'button', onclick: () => { this.editor = null; this.error = ''; this.render(); }}, 'Cancel')));
   }
 
-  lightChecks(selected, onchange) {
-    const byArea = new Map();
-    for (const light of this.data.lights) {
-      const key = this.area(light.area_id) ? light.area_id : '';
-      if (!byArea.has(key)) byArea.set(key, []);
-      byArea.get(key).push(light);
-    }
-    const order = [...this.data.areas.map(a => a.id).filter(id => byArea.has(id)), ...(byArea.has('') ? [''] : [])];
-    return el('div', {class: 'checks'}, order.map(areaId => [
-      el('div', {class: 'area'}, areaId ? this.area(areaId).name : 'No room'),
-      byArea.get(areaId).map(light => el('label', {},
-        el('input', {type: 'checkbox', checked: selected.includes(light.entity_id),
-          onchange: e => onchange(light.entity_id, e.target.checked)}), light.name)),
-    ]));
-  }
-
-  toggle(list, value, on) {
-    const index = list.indexOf(value);
-    if (on && index < 0) list.push(value);
-    if (!on && index >= 0) list.splice(index, 1);
+  lightPicker(lights, onChange, label, helper) {
+    return this.sel({entity: {multiple: true, filter: {domain: 'light'}}}, lights.slice(),
+      v => onChange(Array.isArray(v) ? v : []), {label, helper, required: false});
   }
 
   lightSequenceForm(item) {
-    const steps = el('div', {class: 'steps'}, item.steps.map((step, i) => this.stepRow(item, step, i)));
+    this._strip = el('div', {class: 'strip', 'aria-hidden': 'true'});
+    this.refreshStrip(item);
+    const total = el('span', {class: 'total'});
+    const update = () => { this.refreshStrip(item); total.textContent = this.stepsSummary(item); };
+    this._onStep = update;
+    update();
     return [
-      el('div', {class: 'inline'},
-        el('label', {}, el('input', {type: 'checkbox', checked: item.loop, onchange: e => { item.loop = e.target.checked; }}), 'Loop until stopped'),
-        el('label', {}, 'When it ends',
-          el('select', {onchange: e => { item.on_finish = e.target.value; }},
-            el('option', {value: 'keep', selected: item.on_finish !== 'restore'}, 'keep the last step'),
-            el('option', {value: 'restore', selected: item.on_finish === 'restore'}, 'restore the lights')))),
-      el('h2', {}, 'Steps'),
-      el('div', {class: 'note'}, 'Each step fades in over its transition, then holds. Stopping a sequence always restores the lights.'),
-      steps,
+      el('div', {class: 'fields two'},
+        this.sel({boolean: {}}, !!item.loop, v => { item.loop = !!v; this.render(); }, {label: 'Loop until stopped'}),
+        item.loop ? null : this.sel({select: {mode: 'dropdown', options: [
+          {value: 'keep', label: 'Keep the last step'}, {value: 'restore', label: 'Restore the lights'}]}},
+        item.on_finish === 'restore' ? 'restore' : 'keep', v => { item.on_finish = v || 'keep'; },
+        {label: 'When it ends', required: true})),
+      el('div', {class: 'bar'}, el('h2', {style: 'margin:16px 0 0'}, 'Steps'), el('span', {class: 'spacer'}), total),
+      this._strip,
+      el('div', {class: 'note'}, 'Each step fades in, then holds. Stopping a sequence always puts the lights back.'),
+      el('div', {class: 'steps'}, item.steps.map((step, i) => this.stepCard(item, step, i))),
       el('div', {class: 'bar'}, el('button', {class: 'act', type: 'button', onclick: () => {
-        item.steps.push(clone(item.steps[item.steps.length - 1] || {mode: 'hs', hs: [0, 100], brightness: 100, transition: 1, hold: 1}));
+        item.steps.push(clone(item.steps[item.steps.length - 1] || {mode: 'hs', hs: [30, 100], brightness: 100, transition: 1, hold: 1}));
         this.render();
       }}, icon('plus'), 'Add step')),
       el('h2', {}, 'Paired lights'),
-      el('div', {class: 'note'}, 'Where this sequence is offered and what Play uses here. Leave all unticked to offer it on every light.'),
-      this.lightChecks(item.lights, (entityId, on) => this.toggle(item.lights, entityId, on)),
+      this.lightPicker(item.lights, v => { item.lights = v; }, 'Lights',
+        'Where this sequence is offered and what Play uses. Leave empty to offer it on every light.'),
     ];
   }
 
-  stepRow(item, step, i) {
-    const chip = el('span', {class: 'chip', style: `background:${stepColor(step)}`});
-    const refresh = () => { chip.style.background = stepColor(step); };
-    const number = (label, key, min, max, stepSize = 0.1, parse = Number) => el('label', {}, label,
-      el('input', {type: 'number', min, max, step: stepSize, value: step[key] ?? '', required: true,
-        oninput: e => { step[key] = parse(e.target.value); refresh(); }}));
-    const fields = [];
-    if (step.mode === 'hs') {
-      step.hs = step.hs || [0, 100];
-      fields.push(el('label', {}, 'Hue', el('input', {type: 'range', min: 0, max: 360, value: step.hs[0],
-        oninput: e => { step.hs[0] = Number(e.target.value); refresh(); }})));
-      fields.push(el('label', {}, 'Saturation %', el('input', {type: 'number', min: 0, max: 100, value: step.hs[1],
-        oninput: e => { step.hs[1] = Number(e.target.value); refresh(); }})));
-    } else if (step.mode === 'rgb') {
-      step.rgb = step.rgb || [255, 160, 60];
-      fields.push(el('label', {}, 'Color', el('input', {type: 'color', value: rgbToHex(step.rgb),
-        oninput: e => { step.rgb = hexToRgb(e.target.value); refresh(); }})));
-    } else if (step.mode === 'color_temp') {
-      step.kelvin = step.kelvin || 3000;
-      fields.push(number('Kelvin', 'kelvin', 1000, 10000, 50, v => parseInt(v, 10)));
-    }
-    if (step.mode !== 'off') {
-      step.brightness = step.brightness ?? 100;
-      fields.push(number('Brightness %', 'brightness', 1, 100, 1, v => parseInt(v, 10)));
-    }
+  stepsSummary(item) {
+    const total = item.steps.reduce((sum, s) => sum + (Number(s.transition) || 0) + (Number(s.hold) || 0), 0);
+    return `${item.steps.length} step${item.steps.length === 1 ? '' : 's'} · ${seconds(total)}${item.loop ? ', then repeats' : ''}`;
+  }
+
+  refreshStrip(item) {
+    if (!this._strip) return;
+    this._strip.replaceChildren(...item.steps.map(step => el('span', {
+      style: `background:${stepColor(step)};flex:${Math.max(0.15, (Number(step.transition) || 0) + (Number(step.hold) || 0))}`})));
+  }
+
+  stepCard(item, step, i) {
+    const swatch = el('span', {class: 'swatch', style: `background:${stepColor(step)}`});
+    const refresh = () => { swatch.style.background = stepColor(step); if (this._onStep) this._onStep(); };
+    const setMode = mode => {
+      step.mode = mode;
+      if (mode === 'hs' && !step.hs) step.hs = [30, 100];
+      if (mode === 'color_temp' && !step.kelvin) step.kelvin = 3000;
+      if (mode !== 'off' && !step.brightness) step.brightness = 100;
+      this.render();
+    };
     const move = delta => {
       const [moved] = item.steps.splice(i, 1);
       item.steps.splice(i + delta, 0, moved);
       this.render();
     };
-    return el('div', {class: 'step'},
-      el('span', {class: 'num'}, i + 1), chip,
-      el('label', {}, 'Mode', el('select', {onchange: e => { step.mode = e.target.value; this.render(); }},
-        MODES.map(([value, label]) => el('option', {value, selected: step.mode === value}, label)))),
-      fields,
-      number('Transition s', 'transition', 0, 3600),
-      number('Hold s', 'hold', 0, 86400),
-      el('span', {class: 'tools'},
+    const modes = el('div', {class: 'modes', role: 'radiogroup', 'aria-label': `Step ${i + 1} type`},
+      STEP_MODES.map(([value, label, iconName]) => el('button', {type: 'button', class: 'mode', role: 'radio',
+        'aria-checked': String(step.mode === value), onclick: () => setMode(value)}, icon(iconName), label)));
+    const controls = [];
+    if (step.mode === 'color_temp') {
+      const label = () => `Color temperature · ${step.kelvin} K`;
+      const temp = this.sel({color_temp: {unit: 'kelvin', min: Math.min(2000, step.kelvin), max: Math.max(6500, step.kelvin)}},
+        step.kelvin, v => { step.kelvin = Math.round(Number(v) || 3000); temp.label = label(); refresh(); }, {label: label()});
+      controls.push(temp);
+    }
+    if (step.mode !== 'off') {
+      controls.push(this.sel({number: {min: 1, max: 100, step: 1, mode: 'slider', unit_of_measurement: '%'}},
+        step.brightness ?? 100, v => { step.brightness = Math.round(Number(v) || 1); refresh(); }, {label: 'Brightness'}));
+    }
+    controls.push(el('div', {class: 'timing'},
+      this.sel({number: {min: 0, max: 3600, step: 0.1, mode: 'box', unit_of_measurement: 's'}}, step.transition,
+        v => { step.transition = Number(v) || 0; refresh(); }, {label: 'Fade in'}),
+      this.sel({number: {min: 0, max: 86400, step: 0.1, mode: 'box', unit_of_measurement: 's'}}, step.hold,
+        v => { step.hold = Number(v) || 0; refresh(); }, {label: 'Hold'})));
+    return el('section', {class: 'step', 'aria-label': `Step ${i + 1}`},
+      el('div', {class: 'step-head'},
+        swatch, el('span', {class: 'step-title'}, `Step ${i + 1}`), el('span', {class: 'spacer'}),
         iconButton('up', 'Move up', () => move(-1), {disabled: i === 0}),
         iconButton('down', 'Move down', () => move(1), {disabled: i === item.steps.length - 1}),
-        iconButton('delete', 'Remove step', () => { item.steps.splice(i, 1); this.render(); }, {disabled: item.steps.length === 1})));
+        iconButton('copy', 'Duplicate step', () => { item.steps.splice(i + 1, 0, clone(step)); this.render(); }),
+        iconButton('delete', 'Remove step', () => { item.steps.splice(i, 1); this.render(); }, {disabled: item.steps.length === 1})),
+      modes,
+      el('div', {class: `step-body${step.mode === 'hs' ? ' with-color' : ''}`},
+        step.mode === 'hs' ? this.colorPicker(step, refresh) : null,
+        el('div', {class: 'controls'}, controls)));
+  }
+
+  // HA's colour wheel (`ha-hs-color-picker`, from the light popup). Falls back to HA's RGB colour
+  // selector if this Home Assistant version doesn't have it.
+  colorPicker(step, refresh) {
+    const box = el('div', {class: 'color'});
+    let setValue = () => {};
+    const fill = () => {
+      let picker;
+      if (customElements.get(WHEEL)) {
+        const wheel = document.createElement(WHEEL);
+        wheel.value = [step.hs[0], step.hs[1] / 100];
+        wheel.renderSize = 440;
+        wheel.addEventListener('value-changed', event => {
+          event.stopPropagation();
+          const [h, s] = event.detail.value;
+          step.hs = [Math.round(h), Math.round(s * 100)];
+          refresh();
+        });
+        setValue = hs => { wheel.value = [hs[0], hs[1] / 100]; };
+        picker = wheel;
+      } else {
+        const rgb = this.sel({color_rgb: {}}, hsToRgb(step.hs), v => { if (v) { step.hs = rgbToHs(v); refresh(); } },
+          {label: 'Color'});
+        setValue = hs => { rgb.value = hsToRgb(hs); };
+        picker = rgb;
+      }
+      box.querySelector('.picker')?.replaceWith(picker);
+      picker.classList.add('picker');
+    };
+    box.append(el('div', {class: 'picker'}),
+      el('div', {class: 'presets', role: 'group', 'aria-label': 'Quick colours'}, PRESETS.map(([name, h, s]) =>
+        el('button', {type: 'button', class: 'preset', title: name, 'aria-label': name,
+          style: `background:hsl(${h} ${s}% ${100 - s / 2}%)`,
+          onclick: () => { step.hs = [h, s]; setValue(step.hs); refresh(); }}))));
+    fill();
+    if (!customElements.get(WHEEL)) this._wheelWaiters.push(fill);
+    return box;
   }
 
   groupSequenceForm(item) {
-    const offset = el('label', {class: 'field', style: item.mode === 'stagger' ? '' : 'display:none'},
-      'Offset between lights (seconds)',
-      el('input', {type: 'number', min: 0, max: 3600, step: 0.05, value: item.offset,
-        oninput: e => { item.offset = Number(e.target.value); }}));
     const group = this.data.light_groups[item.group_id];
     return [
-      el('label', {class: 'field'}, 'Light sequence',
-        el('select', {required: true, onchange: e => { item.light_sequence = e.target.value; }},
-          this.list('light_sequences').map(s => el('option', {value: s.id, selected: s.id === item.light_sequence}, s.name)))),
-      el('label', {class: 'field'}, 'Members play',
-        el('select', {onchange: e => { item.mode = e.target.value; offset.style.display = item.mode === 'stagger' ? '' : 'none'; }},
-          el('option', {value: 'sync', selected: item.mode !== 'stagger'}, 'in sync'),
-          el('option', {value: 'stagger', selected: item.mode === 'stagger'}, 'staggered (chase)'))),
-      offset,
+      el('div', {class: 'fields'},
+        this.sel({select: {mode: 'dropdown', options: this.list('light_sequences').map(s => ({value: s.id, label: s.name}))}},
+          item.light_sequence, v => { item.light_sequence = v; }, {label: 'Light sequence', required: true}),
+        this.sel({select: {mode: 'list', options: [{value: 'sync', label: 'All together, in sync'},
+          {value: 'stagger', label: 'One after another (chase)'}]}}, item.mode === 'stagger' ? 'stagger' : 'sync',
+        v => { item.mode = v || 'sync'; this.render(); }, {label: 'Members play', required: true}),
+        item.mode === 'stagger' ? this.sel({number: {min: 0, max: 3600, step: 0.05, mode: 'box', unit_of_measurement: 's'}},
+          item.offset, v => { item.offset = Number(v) || 0; }, {label: 'Delay between lights'}) : null),
       group ? el('div', {class: 'note'}, `Order: ${group.lights.map(e => this.lightName(e)).join(' → ')}`) : null,
     ];
   }
 
-  pick(options, value, onchange) {
-    return el('select', {onchange: e => onchange(e.target.value || null)},
-      el('option', {value: '', selected: !value}, '— nothing —'),
-      options.map(s => el('option', {value: s.id, selected: s.id === value}, s.name)));
-  }
-
   roomSequenceForm(item) {
-    const rows = [];
-    for (const group of this.groupsIn(item.area_id)) {
-      const key = `group:${group.id}`;
-      rows.push(el('div', {class: 'who'}, icon('group'), el('span', {}, group.name)),
-        this.pick(this.list('group_sequences').filter(s => s.group_id === group.id), item.assignments[key],
-          v => { if (v) item.assignments[key] = v; else delete item.assignments[key]; }));
-    }
-    for (const light of this.lightsIn(item.area_id)) {
-      const key = `light:${light.entity_id}`;
-      rows.push(el('div', {class: 'who'}, icon('light'), el('span', {}, light.name)),
-        this.pick(this.lightSequencesFor(light.entity_id), item.assignments[key],
-          v => { if (v) item.assignments[key] = v; else delete item.assignments[key]; }));
-    }
+    const set = (key, v) => { if (v) item.assignments[key] = v; else delete item.assignments[key]; };
+    const picks = [
+      ...this.groupsIn(item.area_id).map(group => this.choose(this.list('group_sequences').filter(s => s.group_id === group.id),
+        item.assignments[`group:${group.id}`], v => set(`group:${group.id}`, v), `${group.name} (light group)`)),
+      ...this.lightsIn(item.area_id).map(light => this.choose(this.lightSequencesFor(light.entity_id),
+        item.assignments[`light:${light.entity_id}`], v => set(`light:${light.entity_id}`, v), light.name)),
+    ];
     return [
       el('h2', {}, `In ${this.area(item.area_id)?.name || 'this room'}`),
       el('div', {class: 'note'}, 'A light’s own choice wins over its group’s.'),
-      rows.length ? el('div', {class: 'assign'}, rows) : el('div', {class: 'empty'}, 'This room has no lights.'),
+      picks.length ? el('div', {class: 'fields two'}, picks) : el('div', {class: 'empty'}, 'This room has no lights.'),
     ];
   }
 
   roomPicks(areas, rooms) {
-    const rows = areas.map(areaId => this.area(areaId)).filter(Boolean).flatMap(area => [
-      el('div', {class: 'who'}, icon('room'), el('span', {}, area.name)),
-      this.pick(this.list('room_sequences').filter(s => s.area_id === area.id), rooms[area.id],
-        v => { if (v) rooms[area.id] = v; else delete rooms[area.id]; }),
-    ]);
-    return rows.length ? el('div', {class: 'assign'}, rows) : el('div', {class: 'empty'}, 'No rooms.');
+    const picks = areas.map(areaId => this.area(areaId)).filter(Boolean).map(area => this.choose(
+      this.list('room_sequences').filter(s => s.area_id === area.id), rooms[area.id],
+      v => { if (v) rooms[area.id] = v; else delete rooms[area.id]; }, area.name));
+    return picks.length ? el('div', {class: 'fields two'}, picks) : el('div', {class: 'empty'}, 'No rooms.');
   }
 
   roomGroupSequenceForm(item) {
@@ -651,11 +774,10 @@ class LightSequencerPanel extends HTMLElement {
     }));
     return [
       el('h2', {}, 'Room groups'),
-      groups.length ? el('div', {class: 'assign'}, groups.flatMap(g => [
-        el('div', {class: 'who'}, icon(g.floor ? 'floor' : 'rooms'), el('span', {}, g.name)),
-        this.pick(this.list('room_group_sequences').filter(s => s.room_group === g.id), parts[`room_group:${g.id}`],
-          v => { if (v) parts[`room_group:${g.id}`] = v; else delete parts[`room_group:${g.id}`]; }),
-      ])) : el('div', {class: 'note'}, 'No room group has a sequence yet.'),
+      groups.length ? el('div', {class: 'fields two'}, groups.map(g => this.choose(
+        this.list('room_group_sequences').filter(s => s.room_group === g.id), parts[`room_group:${g.id}`],
+        v => { if (v) parts[`room_group:${g.id}`] = v; else delete parts[`room_group:${g.id}`]; }, g.name)))
+        : el('div', {class: 'note'}, 'No room group has a sequence yet.'),
       el('h2', {}, 'Rooms'),
       el('div', {class: 'note'}, 'A room’s own choice wins over its room group’s.'),
       roomRows,
@@ -664,23 +786,20 @@ class LightSequencerPanel extends HTMLElement {
 
   lightGroupForm(item) {
     return [
-      el('label', {class: 'field'}, 'Shown in room',
-        el('select', {onchange: e => { item.area_id = e.target.value || null; }},
-          el('option', {value: '', selected: !item.area_id}, 'No room'),
-          this.data.areas.map(a => el('option', {value: a.id, selected: a.id === item.area_id}, a.name)))),
-      el('div', {class: 'note'}, 'Room sequences can use groups shown in their room. Members can be anywhere; the order you tick them is the chase order.'),
-      el('h2', {}, 'Members'),
-      this.lightChecks(item.lights, (entityId, on) => this.toggle(item.lights, entityId, on)),
+      el('h2', {}, 'Shown in room'),
+      el('div', {class: 'fields', style: 'margin-top:0'},
+        this.sel({area: {}}, item.area_id || null, v => { item.area_id = v || null; },
+          {label: 'Shown in room', helper: 'Room sequences can use the groups shown in their room.', required: false}),
+        this.lightPicker(item.lights, v => { item.lights = v; }, 'Members',
+          'Members can be in any room. Their order is the chase order.')),
     ];
   }
 
   roomGroupForm(item) {
     return [
-      el('h2', {}, 'Rooms'),
-      el('div', {class: 'note'}, 'Floors from Home Assistant are already offered as room groups.'),
-      el('div', {class: 'checks'}, this.data.areas.map(area => el('label', {},
-        el('input', {type: 'checkbox', checked: item.areas.includes(area.id),
-          onchange: e => this.toggle(item.areas, area.id, e.target.checked)}), area.name))),
+      el('div', {class: 'fields'},
+        this.sel({area: {multiple: true}}, item.areas.slice(), v => { item.areas = Array.isArray(v) ? v : []; },
+          {label: 'Rooms', helper: 'Floors from Home Assistant are already offered as room groups.', required: false})),
     ];
   }
 
@@ -690,6 +809,10 @@ class LightSequencerPanel extends HTMLElement {
     const scroll = root.querySelector('main')?.scrollTop;
     const treeScroll = root.querySelector('nav')?.scrollTop;
     root.innerHTML = '';
+    this._selectors = [];
+    this._wheelWaiters = [];
+    this._strip = null;
+    this._onStep = null;
     const menu = customElements.get('ha-menu-button') ? document.createElement('ha-menu-button') : null;
     if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
     this._menu = menu;

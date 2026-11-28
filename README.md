@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.1.0-18BCF2?style=for-the-badge" alt="Version 0.1.0">
+  <img src="https://img.shields.io/badge/version-0.2.0-18BCF2?style=for-the-badge" alt="Version 0.2.0">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -28,7 +28,7 @@ Light effects and sequences for Home Assistant at five nested levels: **light**,
 
 Where two parts of one sequence cover the same light, the more specific choice wins: a light's own choice beats its group's, and a room's beats its room group's.
 
-> Status: early working core (0.1). The panel has a plain step editor. A timeline, drag-and-drop and animated previews are planned.
+> Status: early (0.2). Steps are edited with Home Assistant's own colour wheel, colour temperature slider and pickers. A timeline, drag-and-drop and animated previews are planned.
 
 ## Install
 
@@ -45,8 +45,8 @@ Requires Home Assistant **2026.10** or newer.
 The left side is a tree: **Light sequences** (all of them), then **House** → room groups and floors → rooms → light groups → lights. Pick a node to see its sequences, play or stop them, edit them, or create new ones.
 
 A typical build, bottom-up:
-1. **Light sequences:** create one, for example a looping colour pulse. Pair it with lights to offer it only there, or leave it unpaired to offer it on every light.
-2. **A room → New light group:** tick the members. The order you tick them is the chase order.
+1. **Light sequences:** create one, for example a looping colour pulse. Each step is a colour (from the colour wheel), a white (colour temperature), a brightness or off, with a fade-in and a hold time. Pair it with lights to offer it only there, or leave it unpaired to offer it on every light.
+2. **A room → New light group:** add the members. Their order is the chase order.
 3. **The group → New sequence:** pick the light sequence, then *in sync* or *staggered* with an offset.
 4. **The room → New sequence:** choose a sequence for each group and light.
 5. **A floor, or House → New room group → New sequence:** choose a room sequence per room.

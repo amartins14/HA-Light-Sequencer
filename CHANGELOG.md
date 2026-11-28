@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (2026-11-28)
+
+A new step editor built from Home Assistant's own components.
+
+- **Colour:** the colour wheel from Home Assistant's light popup, plus quick colours. **White:** Home Assistant's colour temperature slider, with the kelvin value shown. **Brightness:** a slider. **Fade in** and **Hold:** number boxes in seconds.
+- Each step is a card with *Color / White / Brightness / Off* buttons, plus move, duplicate and remove. A colour strip shows the whole sequence and its length.
+- Every other editor uses Home Assistant's pickers: entity pickers for paired lights and group members, area pickers for rooms, and dropdowns for sequences.
+- Fixed: the step buttons (move, remove) submitted the form.
+- Steps saved in RGB open as the same colour on the wheel.
+- New sidebar icon (string lights).
+
 ## 0.1.0 (2026-11-28)
 
 First working version.
