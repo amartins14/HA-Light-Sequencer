@@ -10,7 +10,7 @@
 import {
   adopt, kitCss, loadHa, page, card, button as kitButton, iconButton as kitIconButton, icon as kitIcon,
   textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorWheel, tabs as kitTabs, fab,
-} from './ha-panel-kit-0.5.2/index.js';
+} from './ha-panel-kit-0.5.3/index.js';
 
 // The version this file belongs to, from its own URL (panel.js?v=0.7.2). Compared with the
 // server's, so a page still running an older panel asks for a reload.

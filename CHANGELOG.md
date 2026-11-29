@@ -2,7 +2,7 @@
 
 ## 0.8.0 (unreleased)
 
-The panel and the light popup now use Home Assistant's own elements, through the shared ha-panel-kit 0.5.2 (included in the integration). Your theme applies to them exactly as it does to the rest of Home Assistant.
+The panel and the light popup now use Home Assistant's own elements, through the shared ha-panel-kit 0.5.3 (included in the integration). Your theme applies to them exactly as it does to the rest of Home Assistant.
 
 - **Home Assistant's own pieces:** the header (with its sidebar button, and a back arrow in the editors), the tabs under it, the *Add* button at the bottom right, cards, buttons, icon buttons, the search field and every form field. The page keeps its scroll position when it updates. Confirmations (leaving unsaved changes, deleting) use Home Assistant's own dialog.
 - **Adding:** the *Add sequence* button on the Play tab opens a new sequence straight away (or, with no effects yet, a new effect first), instead of asking which to add.
