@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (2026-11-30)
+## 0.8.0 (2026-11-29)
 
 The panel and the light popup now use Home Assistant's own elements, through the shared ha-panel-kit 0.5.3 (included in the integration). Your theme applies to them exactly as it does to the rest of Home Assistant.
 
