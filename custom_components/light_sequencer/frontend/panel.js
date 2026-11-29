@@ -1,6 +1,12 @@
-// Light Sequencer panel: Play (rooms and their sequences), Sequences (every sequence in one
-// list) and Groups, with full-page editors. Editing goes through the admin-only websocket
-// commands; other users see and play only what covers their own lights.
+// Light Sequencer panel: Play (rooms and their sequences), Sequences and Effects (searchable
+// lists), with full-page editors. Editing goes through the admin-only websocket commands;
+// other users see and play only what covers their own lights.
+
+// The version this file belongs to, from its own URL (panel.js?v=0.7.2). Compared with the
+// server's, so a page still running an older panel asks for a reload.
+const PANEL_VERSION = (() => {
+  try { return new URL(import.meta.url).searchParams.get('v'); } catch (err) { return null; }
+})();
 const STEP_MODES = [['hs', 'Colour', 'palette'], ['color_temp', 'White', 'thermometer'],
   ['brightness', 'Brightness', 'brightness'], ['off', 'Off', 'power']];
 const PRESETS = [['Red', 0, 100], ['Orange', 30, 100], ['Yellow', 55, 100], ['Green', 120, 100], ['Cyan', 180, 100],
@@ -806,7 +812,13 @@ class LightSequencerPanel extends HTMLElement {
     this._selectors = this._selectors.filter(node => node.isConnected);
     for (const node of this._selectors) node.hass = hass;
     this.paintLamps();
-    if (first) this.load().then(() => this.subscribe());
+    if (first) {
+      this.load().then(() => this.subscribe());
+      // After Home Assistant restarts (often for an update) the page reconnects without
+      // reloading: fetch the state again, so a new server version is noticed straight away.
+      this._onReady = () => this.load();
+      hass.connection.addEventListener('ready', this._onReady);
+    }
   }
 
   set narrow(narrow) {
@@ -817,9 +829,15 @@ class LightSequencerPanel extends HTMLElement {
   disconnectedCallback() {
     if (this._unsub) this._unsub.then(unsub => unsub && unsub()).catch(() => {});
     this._unsub = null;
+    if (this._onReady) this._hass?.connection.removeEventListener('ready', this._onReady);
+    hideTip();
   }
 
   connectedCallback() {
+    if (this._hass && this._onReady) {
+      this._hass.connection.removeEventListener('ready', this._onReady);
+      this._hass.connection.addEventListener('ready', this._onReady);
+    }
     if (this._hass && !this._unsub && this.data) this.subscribe();
   }
 
@@ -838,13 +856,27 @@ class LightSequencerPanel extends HTMLElement {
 
   async load() {
     try {
-      this.data = await this.ws({type: 'state'});
+      const data = await this.ws({type: 'state'});
+      // This page still runs an older (or newer) panel than the server: its data may not fit
+      // this code, so ask for a reload instead of drawing it.
+      this.outdated = !!(PANEL_VERSION && data.version && data.version !== PANEL_VERSION);
+      this.data = data;
       this.error = '';
     } catch (err) {
       this.error = err?.message || 'Couldn’t load sequences.';
     }
     if (this.data && !this.canEdit && this.tab !== 'play') this.tab = 'play';
     this.render();
+  }
+
+  // A full-page message with a Reload button, instead of a blank (black) page.
+  notice(title, body) {
+    return el('div', {class: 'card empty-state', role: 'alert'},
+      el('div', {class: 'big'}, icon('sequence')),
+      el('h2', {}, title),
+      el('div', {class: 'hint'}, body),
+      el('div', {style: 'margin-top:16px'}, el('button', {class: 'chip on', type: 'button',
+        onclick: () => location.reload()}, 'Reload')));
   }
 
   toast(message) { fire(this, 'hass-notification', {message}); }
@@ -1805,21 +1837,41 @@ class LightSequencerPanel extends HTMLElement {
           : el('div', {class: 'hint', style: 'padding:16px'}, 'Loading…'))));
       return;
     }
-    if (this.editor) {
-      root.append(this.editorToolbar(), el('div', {class: 'content'}, this.editorView()),
-        el('button', {class: 'fab', type: 'button', onclick: () => this.save()}, icon('save'), 'Save'));
-    } else {
-      const view = this.tab === 'play' ? this.playView() : this.listView(this.tab);
-      root.append(this.mainToolbar(), el('div', {class: 'content'}, el('div', {class: `wrap${this.tab === 'play' ? ' wide' : ''}`}, view)));
-      if (this.canEdit) {
-        const [label, onclick] = this.tab === 'play' ? ['Add', () => this.addDialog()]
-          : [`Add ${KINDS[this.tab].name.toLowerCase()}`, () => (this.tab === 'sequences' && !this.list('effects').length
-            ? this.toast('Add an effect first.') : this.newItem(this.tab))];
-        root.append(el('button', {class: 'fab', type: 'button', onclick}, icon('plus'), label));
-      }
-      this.paintLamps();
+    const page = (...nodes) => el('div', {class: 'content'}, el('div', {class: 'wrap'}, ...nodes));
+    if (this.outdated) {
+      root.append(this.mainToolbar(), page(this.notice('Light Sequencer was updated',
+        'This page still runs the previous version. Reload it to use the new one.')));
+      return;
     }
-    if (this.dialog) root.append(this.dialogView());
+    if (!(this.tab in {play: 1, ...KINDS})) this.tab = 'play'; // A tab this version doesn't have.
+    // Draw the page off-screen first: if anything fails, show a message instead of a blank page.
+    const parts = [];
+    try {
+      if (this.editor) {
+        parts.push(this.editorToolbar(), el('div', {class: 'content'}, this.editorView()),
+          el('button', {class: 'fab', type: 'button', onclick: () => this.save()}, icon('save'), 'Save'));
+      } else {
+        const view = this.tab === 'play' ? this.playView() : this.listView(this.tab);
+        parts.push(this.mainToolbar(), el('div', {class: 'content'}, el('div', {class: `wrap${this.tab === 'play' ? ' wide' : ''}`}, view)));
+        if (this.canEdit) {
+          const [label, onclick] = this.tab === 'play' ? ['Add', () => this.addDialog()]
+            : [`Add ${KINDS[this.tab].name.toLowerCase()}`, () => (this.tab === 'sequences' && !this.list('effects').length
+              ? this.toast('Add an effect first.') : this.newItem(this.tab))];
+          parts.push(el('button', {class: 'fab', type: 'button', onclick}, icon('plus'), label));
+        }
+      }
+      if (this.dialog) parts.push(this.dialogView());
+    } catch (err) {
+      console.error('Light Sequencer: couldn’t draw the page', err);
+      this.editor = null;
+      this.dialog = null;
+      this._selectors = [];
+      root.append(this.mainToolbar(), page(this.notice('Something went wrong',
+        'This page couldn’t be shown. Reload to try again.')));
+      return;
+    }
+    root.append(...parts);
+    if (!this.editor) this.paintLamps();
     if (scroll) root.querySelector('.content').scrollTop = scroll;
     if (searching && this._focusSearch) this._focusSearch();
   }

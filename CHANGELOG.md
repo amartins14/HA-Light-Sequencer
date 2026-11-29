@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2 (2026-11-29)
+
+- **No more black page after an update.** A browser page left open across an update kept running the old panel against the new server. In 0.6 → 0.7 that left the panel blank (black) on the old Groups tab. Now:
+  - The panel reloads its data when Home Assistant reconnects after a restart.
+  - If the server runs a different version, the panel asks you to *Reload* instead of drawing data it doesn't understand.
+  - If drawing a page fails for any other reason, it shows a message with *Reload* instead of a blank page.
+  - A tab this version doesn't have opens *Play*.
+
 ## 0.7.1 (2026-11-29)
 
 - **Help icons:** every **?** now sits right after its label and is centred on it. It uses Home Assistant's help icon, and its explanation shows in a tooltip that no card cuts off: on hover or keyboard focus, or after a tap until the next tap elsewhere or a scroll.
