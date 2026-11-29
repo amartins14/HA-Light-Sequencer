@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1 (unreleased)
+
+Better on phones.
+
+- **A colour is a swatch with its name.** Tap it to open the colour wheel, and tap *Done* to close it. The editor is about a third shorter.
+- **Phone layout:** settings and the colour panel no longer sit in boxes inside boxes, so they use the full width. The effect types are a compact 4-across grid. The preview and the first card are smaller.
+
 ## 0.8.0 (2026-11-29)
 
 The panel and the light popup now use Home Assistant's own elements, through the shared ha-panel-kit 0.5.3 (included in the integration). Your theme applies to them exactly as it does to the rest of Home Assistant.

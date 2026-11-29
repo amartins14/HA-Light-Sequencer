@@ -173,6 +173,12 @@ section.group > .fields{margin-top:12px}
 .white.on{border-color:var(--primary-color);background:rgba(var(--rgb-primary-color,3,169,244),.15)}
 .preset.on{box-shadow:0 0 0 2px var(--card-background-color),0 0 0 4px var(--primary-color)}
 .now{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500}
+.now.pick{cursor:pointer;min-height:48px;padding:6px 12px;border-radius:12px;border:1px solid var(--divider-color,rgba(127,127,127,.3));
+  background:var(--card-background-color)}
+.now.pick:hover{border-color:var(--primary-color)}
+.now.pick .swatch{width:28px;height:28px}
+.pick-hint{margin-left:auto;font-size:14px;font-weight:500;color:var(--primary-color)}
+.controls > .color{align-self:center}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .point{margin-top:16px;padding:8px 12px 16px;border-radius:12px;background:var(--secondary-background-color)}
 .point .timing{margin-top:16px}
@@ -658,7 +664,25 @@ const SHELL_CSS = `
   .editor-grid .side.sequences{order:1}
 }
 @media (max-width: 700px){
-  .content{padding:12px}
+  .content{padding:8px}
+  .editor-card{margin-top:8px}
+  .editor-card > .hpk-card-body{padding:8px 12px 12px}
+  .switch-row{min-height:44px}
+  /* One level of box on a phone: settings groups and the colour panel lose their own frames. */
+  section.group{margin-top:20px;padding:0;border:0;border-radius:0}
+  .point{margin-top:12px;padding:12px 0 0;background:none;border-radius:0;border-top:1px solid var(--divider-color,rgba(127,127,127,.2))}
+  .effects{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .effect{align-items:center;text-align:center;padding:8px 2px;gap:0}
+  .effect-name{font-size:12px;line-height:1.2}
+  .effect ha-icon{margin-bottom:2px}
+  .board{gap:6px}
+  .pt{width:calc(50% - 3px)}
+  .timing{gap:8px}
+  .editor-card .fields.two{gap:0 16px;margin-top:4px}
+  .side .preview{grid-template-columns:repeat(6,32px);gap:8px}
+  .side .hpk-card-head{padding:12px 12px 0}
+  .side .hpk-card-title{font-size:16px}
+  .side .editor-card > .hpk-card-body{padding:8px 12px 12px}
   .table-head{display:none}
   .row{grid-template-columns:32px minmax(0,1fr) 48px;padding:8px 4px 8px 12px}
   .row .where,.row .swatch-cell{display:none}
@@ -1482,17 +1506,23 @@ class LightSequencerPanel extends HTMLElement {
       if (target.mode === 'off') controls.push(el('div', {class: 'note'}, 'The light turns off (fading out over the fade time).'));
       if (target.mode === 'brightness') controls.unshift(el('div', {class: 'note'}, 'Keeps the light’s colour and changes only its brightness.'));
       const swatch = el('span', {class: 'swatch', style: `background:${pureColor(target)}`});
-      const now = el('div', {class: 'now'}, swatch, el('span', {}, describeColor(target)));
-      const wheel = target.mode === 'hs' ? this.colorPicker(target, () => {
+      // A colour is a swatch with its name; the wheel opens from it, so the editor stays short.
+      const open = target.mode === 'hs' && this._wheelOpen === target;
+      const now = target.mode === 'hs'
+        ? pressable({class: 'now pick', 'aria-expanded': String(open), 'aria-label': `Change colour: ${describeColor(target)}`,
+          onclick: () => { this._wheelOpen = open ? null : target; draw(); }},
+        swatch, el('span', {}, describeColor(target)), el('span', {class: 'pick-hint'}, open ? 'Done' : 'Change'))
+        : el('div', {class: 'now'}, swatch, el('span', {}, describeColor(target)));
+      const wheel = open ? this.colorPicker(target, () => {
         swatch.style.background = pureColor(target);
-        now.lastChild.textContent = describeColor(target);
+        now.children[1].textContent = describeColor(target);
         box.querySelectorAll('.preset.on').forEach(b => b.classList.remove('on'));
         refresh();
       }) : null;
       box.replaceChildren(
         modes.length > 1 ? tabs : null,
-        el('div', {class: `step-body${wheel ? ' with-color' : ''}`}, wheel,
-          el('div', {class: 'controls'}, now, ...controls)));
+        el('div', {class: 'step-body'},
+          el('div', {class: 'controls'}, now, wheel, ...controls)));
     };
     draw();
     return box;
