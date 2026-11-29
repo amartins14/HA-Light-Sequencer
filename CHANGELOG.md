@@ -8,7 +8,7 @@ The panel and the light popup now use Home Assistant's own elements, through the
 - **Adding:** the *Add sequence* button on the Play tab opens a new sequence straight away (or, with no effects yet, a new effect first), instead of asking which to add.
 - **Colours** are picked with the kit's themed colour picker. Home Assistant's own colour field would open the operating system's colour picker, which these apps don't use. The quick picks of colours and whites stay.
 - **No browser tooltips:** labels on buttons are for screen readers only.
-- Tests use placeholder entity IDs (`light.my_*`).
+- Tests use placeholder entity IDs, such as `light.my_sofa`.
 
 ## 0.7.2 (2026-11-29)
 
