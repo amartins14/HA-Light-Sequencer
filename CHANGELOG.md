@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.1 (unreleased)
+## 0.8.1 (2026-11-29)
 
 Better on phones, and colours are picked the way Home Assistant does it for a light.
 
