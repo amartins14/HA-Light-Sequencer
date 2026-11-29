@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 (2026-11-29)
+
+- **Help icons:** every **?** now sits right after its label and is centred on it. It uses Home Assistant's help icon, and its explanation shows in a tooltip that no card cuts off: on hover or keyboard focus, or after a tap until the next tap elsewhere or a scroll.
+
 ## 0.7.0 (2026-11-29)
 
 Fewer ideas to learn: **effects** and **sequences** replace the five sequence levels and the two kinds of group.
