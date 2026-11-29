@@ -108,7 +108,7 @@ def sequence_seconds(sequence):
 
 
 def service_call(step):
-    """(service, data) for light.turn_on / light.turn_off, without entity_id."""
+    """(service, data) for the light domain's turn_on / turn_off, without entity_id."""
     if step["mode"] == "effect":  # The light's own built-in effect.
         data = {"effect": step["effect"]}
         if step.get("brightness"):

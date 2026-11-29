@@ -9,12 +9,12 @@ SequenceError = model.SequenceError
 
 def topo():
     return model.Topology(
-        light_areas={"light.sofa": "living", "light.tv": "living", "light.strip": "living",
-                     "light.bed": "bedroom", "light.desk": "office", "light.loose": None},
+        light_areas={"light.my_sofa": "living", "light.my_tv": "living", "light.my_strip": "living",
+                     "light.my_bed": "bedroom", "light.my_desk": "office", "light.my_loose": None},
         areas={"living": {"name": "Living", "floor_id": "ground"}, "bedroom": {"name": "Bedroom", "floor_id": "first"},
                "office": {"name": "Office", "floor_id": "first"}},
         floors={"ground": {"name": "Ground"}, "first": {"name": "First"}},
-        names={"light.sofa": "Sofa"})
+        names={"light.my_sofa": "Sofa"})
 
 
 RED = {"mode": "hs", "hs": [0, 100], "brightness": 80, "transition": 1, "hold": 2}
@@ -28,9 +28,9 @@ def lib():
     red = lib.save("effects", {"id": None, "name": "Red pulse", "steps": [RED, {**RED, "mode": "off"}], "loop": True}, t)
     warm = lib.save("effects", {"name": "Warm", "steps": [WARM]}, t)
     chase = lib.save("sequences", {"name": "Chase", "parts": [
-        {"effect": red["id"], "lights": ["light.sofa", "light.strip", "light.tv"], "mode": "stagger", "offset": 0.5}]}, t)
+        {"effect": red["id"], "lights": ["light.my_sofa", "light.my_strip", "light.my_tv"], "mode": "stagger", "offset": 0.5}]}, t)
     living = lib.save("sequences", {"name": "Party", "parts": [
-        {"sequence": chase["id"]}, {"effect": warm["id"], "lights": ["light.tv"]}]}, t)
+        {"sequence": chase["id"]}, {"effect": warm["id"], "lights": ["light.my_tv"]}]}, t)
     bedroom = lib.save("sequences", {"name": "Calm", "parts": [{"effect": warm["id"], "areas": ["bedroom"]}]}, t)
     office = lib.save("sequences", {"name": "Focus", "parts": [{"effect": red["id"], "areas": ["office"]}]}, t)
     lib.ids = {"Red pulse": red["id"], "Warm": warm["id"], "chase": chase["id"], "living": living["id"],
@@ -62,7 +62,7 @@ def test_effect_rules():
         lib.save("effects", {"name": "Flood", "loop": True, "steps": [{"mode": "off", "transition": 0}]}, t)
     with pytest.raises(SequenceError, match="name"):
         lib.save("effects", {"name": "  ", "steps": [RED]}, t)
-    saved = lib.save("effects", {"name": "  Slow   fade ", "steps": [RED], "lights": ["light.bed"]}, t)
+    saved = lib.save("effects", {"name": "  Slow   fade ", "steps": [RED], "lights": ["light.my_bed"]}, t)
     assert saved["name"] == "Slow fade" and saved["on_finish"] == "keep" and saved["loop"] is False
     assert "lights" not in saved and saved["id"].startswith("ef_")
     again = lib.save("effects", {**saved, "name": "Renamed"}, t)
@@ -75,15 +75,15 @@ def test_effects_play_on_the_lights_they_are_started_on(lib):
     t = topo()
     with pytest.raises(SequenceError, match="Choose the lights"):
         lib.resolve(lib.ids["Red pulse"], t)
-    resolved = lib.resolve(lib.ids["Red pulse"], t, ["light.desk"])
-    assert resolved["level"] == "light" and resolved["target"] == "light.desk" and set(resolved["plan"]) == {"light.desk"}
+    resolved = lib.resolve(lib.ids["Red pulse"], t, ["light.my_desk"])
+    assert resolved["level"] == "light" and resolved["target"] == "light.my_desk" and set(resolved["plan"]) == {"light.my_desk"}
 
 
 def test_part_validation(lib):
     t = topo()
     red = lib.ids["Red pulse"]
     for parts, message in (([], "at least one part"), ([{"effect": "ef_nope", "house": True}], "pick an effect"),
-                           ([{"effect": red}], "choose where"), ([{"effect": red, "lights": ["light.nope"]}], "unknown light"),
+                           ([{"effect": red}], "choose where"), ([{"effect": red, "lights": ["light.my_nope"]}], "unknown light"),
                            ([{"effect": red, "areas": ["attic"]}], "room"), ([{"effect": red, "floors": ["roof"]}], "floor"),
                            ([{"effect": red, "house": True, "mode": "random"}], "together"),
                            ([{"sequence": "sq_nope"}], "pick a sequence")):
@@ -98,23 +98,23 @@ def test_part_validation(lib):
 
 def test_one_after_another_follows_the_listed_order(lib):
     plan = lib.resolve(lib.ids["chase"], topo())["plan"]
-    assert {e: offset for e, (_, offset) in plan.items()} == {"light.sofa": 0.0, "light.strip": 0.5, "light.tv": 1.0}
+    assert {e: offset for e, (_, offset) in plan.items()} == {"light.my_sofa": 0.0, "light.my_strip": 0.5, "light.my_tv": 1.0}
 
 
 def test_a_light_beats_its_room_and_a_later_part_wins_a_tie(lib):
     t = topo()
     plan = lib.resolve(lib.ids["living"], t)["plan"]
-    assert set(plan) == {"light.sofa", "light.strip", "light.tv"}
-    assert plan["light.tv"][0]["name"] == "Warm" and plan["light.tv"][1] == 0.0
-    assert plan["light.strip"][0]["name"] == "Red pulse" and plan["light.strip"][1] == 0.5
+    assert set(plan) == {"light.my_sofa", "light.my_strip", "light.my_tv"}
+    assert plan["light.my_tv"][0]["name"] == "Warm" and plan["light.my_tv"][1] == 0.0
+    assert plan["light.my_strip"][0]["name"] == "Red pulse" and plan["light.my_strip"][1] == 0.5
     evening = lib.save("sequences", {"name": "Evening", "parts": [
         {"effect": lib.ids["Warm"], "areas": ["living"]},  # The room...
         {"effect": lib.ids["Red pulse"], "house": True},  # ...beats the house, though it comes first.
         {"effect": lib.ids["Red pulse"], "floors": ["first"]},
         {"effect": lib.ids["Warm"], "floors": ["first"]}]}, t)  # Same choice, later part wins.
     plan = {e: effect["name"] for e, (effect, _) in lib.resolve(evening["id"], t)["plan"].items()}
-    assert plan == {"light.sofa": "Warm", "light.tv": "Warm", "light.strip": "Warm", "light.bed": "Warm",
-                    "light.desk": "Warm", "light.loose": "Red pulse"}
+    assert plan == {"light.my_sofa": "Warm", "light.my_tv": "Warm", "light.my_strip": "Warm", "light.my_bed": "Warm",
+                    "light.my_desk": "Warm", "light.my_loose": "Red pulse"}
 
 
 def test_a_played_sequence_keeps_its_own_choices(lib):
@@ -122,26 +122,26 @@ def test_a_played_sequence_keeps_its_own_choices(lib):
     house = lib.save("sequences", {"name": "House", "parts": [
         {"effect": lib.ids["Red pulse"], "house": True}, {"sequence": lib.ids["bedroom"]}]}, t)
     plan = lib.resolve(house["id"], t)["plan"]
-    assert plan["light.bed"][0]["name"] == "Warm" and plan["light.desk"][0]["name"] == "Red pulse"
+    assert plan["light.my_bed"][0]["name"] == "Warm" and plan["light.my_desk"][0]["name"] == "Red pulse"
 
 
 def test_a_sequence_can_be_started_on_some_of_its_lights(lib):
     t = topo()
-    assert set(lib.resolve(lib.ids["chase"], t, ["light.tv"])["plan"]) == {"light.tv"}
-    with pytest.raises(SequenceError, match="doesn't play on light.bed"):
-        lib.resolve(lib.ids["chase"], t, ["light.bed"])
+    assert set(lib.resolve(lib.ids["chase"], t, ["light.my_tv"])["plan"]) == {"light.my_tv"}
+    with pytest.raises(SequenceError, match="doesn't play on light.my_bed"):
+        lib.resolve(lib.ids["chase"], t, ["light.my_bed"])
 
 
 def test_placement(lib):
     t = topo()
     place = lambda parts: lib.placement(lib.save("sequences", {"name": "P", "parts": parts}, t)["id"], t)  # noqa: E731
     red = lib.ids["Red pulse"]
-    assert place([{"effect": red, "lights": ["light.desk"]}]) == ("light", "light.desk")
-    assert place([{"effect": red, "lights": ["light.sofa", "light.tv"]}]) == ("room", "living")
-    assert place([{"effect": red, "areas": ["office"], "lights": ["light.bed"]}]) == ("floor", "first")
+    assert place([{"effect": red, "lights": ["light.my_desk"]}]) == ("light", "light.my_desk")
+    assert place([{"effect": red, "lights": ["light.my_sofa", "light.my_tv"]}]) == ("room", "living")
+    assert place([{"effect": red, "areas": ["office"], "lights": ["light.my_bed"]}]) == ("floor", "first")
     assert place([{"effect": red, "floors": ["first"]}]) == ("floor", "first")
     assert place([{"effect": red, "floors": ["first", "ground"]}]) == ("house", "house")
-    assert place([{"effect": red, "lights": ["light.loose", "light.desk"]}]) == ("house", "house")
+    assert place([{"effect": red, "lights": ["light.my_loose", "light.my_desk"]}]) == ("house", "house")
     assert place([{"sequence": lib.ids["bedroom"]}, {"sequence": lib.ids["office"]}]) == ("floor", "first")
     assert lib.resolve(lib.ids["living"], t)["level"] == "room"
 
@@ -149,12 +149,12 @@ def test_placement(lib):
 def test_popup_lists_sequences_covering_the_light_then_effects(lib):
     t = topo()
     lib.save("sequences", {"name": "All", "parts": [{"effect": lib.ids["Warm"], "house": True}]}, t)
-    bed = {row["level"]: row for row in lib.for_light("light.bed", t)}
+    bed = {row["level"]: row for row in lib.for_light("light.my_bed", t)}
     assert [s["name"] for s in bed["room"]["sequences"]] == ["Calm"] and bed["room"]["name"] == "Bedroom"
     assert [s["name"] for s in bed["house"]["sequences"]] == ["All"]
     assert [s["name"] for s in bed["effect"]["sequences"]] == ["Red pulse", "Warm"]
-    assert [row["level"] for row in lib.for_light("light.tv", t)] == ["room", "house", "effect"]
-    tv_room = lib.for_light("light.tv", t)[0]
+    assert [row["level"] for row in lib.for_light("light.my_tv", t)] == ["room", "house", "effect"]
+    tv_room = lib.for_light("light.my_tv", t)[0]
     assert [s["name"] for s in tv_room["sequences"]] == ["Chase", "Party"]
 
 
@@ -171,11 +171,11 @@ def test_items_in_use_cannot_be_deleted(lib):
 
 def test_targets_for_entities(lib):
     t = topo()
-    lib.save("sequences", {"name": "Desk", "parts": [{"effect": lib.ids["Warm"], "lights": ["light.desk"]}]}, t)
+    lib.save("sequences", {"name": "Desk", "parts": [{"effect": lib.ids["Warm"], "lights": ["light.my_desk"]}]}, t)
     rows = {(level, target): (name, ids) for level, target, name, ids in lib.targets(t)}
     assert rows[("house", "house")] == ("House", [])
     assert rows[("room", "living")] == ("Living", [lib.ids["chase"], lib.ids["living"]])
-    assert rows[("light", "light.desk")][1] and ("light", "light.bed") not in rows
+    assert rows[("light", "light.my_desk")][1] and ("light", "light.my_bed") not in rows
     assert ("floor", "first") not in rows
 
 
@@ -190,21 +190,21 @@ def old_store():
     red = {"id": "ls_red", "name": "Red pulse", "effect": "flow", "loop": True, "on_finish": "keep",
            "lights": [], "steps": [model.clean_step(RED)], "params": {}, "system": False}
     warm = {"id": "ls_warm", "name": "Warm", "effect": "flow", "loop": False, "on_finish": "keep",
-            "lights": ["light.bed", "light.tv"], "steps": [model.clean_step(WARM)], "params": {}, "system": False}
+            "lights": ["light.my_bed", "light.my_tv"], "steps": [model.clean_step(WARM)], "params": {}, "system": False}
     return {
         "light_sequences": {"ls_red": red, "ls_warm": warm},
         "light_groups": {"lg_strip": {"id": "lg_strip", "name": "Strip", "area_id": "living",
-                                      "lights": ["light.sofa", "light.strip", "light.tv"]}},
+                                      "lights": ["light.my_sofa", "light.my_strip", "light.my_tv"]}},
         "room_groups": {"rg_wing": {"id": "rg_wing", "name": "Wing", "areas": ["bedroom", "office"]}},
         "group_sequences": {"gs_chase": {"id": "gs_chase", "name": "Chase", "group_id": "lg_strip",
                                          "light_sequence": "ls_red", "mode": "stagger", "offset": 0.5, "system": False}},
         "room_sequences": {
             "rs_party": {"id": "rs_party", "name": "Party", "area_id": "living", "system": False,
-                         "assignments": {"light:light.tv": "ls_warm", "group:lg_strip": "gs_chase"}},
+                         "assignments": {"light:light.my_tv": "ls_warm", "group:lg_strip": "gs_chase"}},
             "rs_calm": {"id": "rs_calm", "name": "Calm", "area_id": "bedroom", "system": True,
-                        "assignments": {"light:light.bed": "ls_warm"}},
+                        "assignments": {"light:light.my_bed": "ls_warm"}},
             "rs_focus": {"id": "rs_focus", "name": "Focus", "area_id": "office", "system": False,
-                         "assignments": {"light:light.desk": "ls_red"}}},
+                         "assignments": {"light:light.my_desk": "ls_red"}}},
         "room_group_sequences": {"rgs_wing": {"id": "rgs_wing", "name": "Wing night", "room_group": "rg_wing",
                                               "rooms": {"bedroom": "rs_calm", "office": "rs_focus"}, "system": False}},
         "house_sequences": {"hs_all": {"id": "hs_all", "name": "Evening", "system": False, "parts": {
@@ -216,7 +216,7 @@ def test_migration_keeps_every_id_and_what_it_plays():
     t = topo()
     old = old_store()
     old["room_sequences"]["rs_calm_office"] = {"id": "rs_calm_office", "name": "Office calm", "area_id": "office",
-                                               "system": False, "assignments": {"light:light.desk": "ls_warm"}}
+                                               "system": False, "assignments": {"light:light.my_desk": "ls_warm"}}
     lib = model.Library(model.migrate_v1(old))
     assert set(lib.data["sequences"]) == {"ls_warm", "gs_chase", "rs_party", "rs_calm", "rs_focus", "rs_calm_office",
                                           "rgs_wing", "hs_all"}
@@ -225,16 +225,16 @@ def test_migration_keeps_every_id_and_what_it_plays():
     assert lib.data["effects"][warm_effect]["name"] == "Warm" and "lights" not in lib.data["effects"][warm_effect]
     names = lambda sid: {e: (effect["name"], offset) for e, (effect, offset) in lib.resolve(sid, t)["plan"].items()}  # noqa: E731
     # A paired light sequence plays on its lights, and on one of them when started there.
-    assert names("ls_warm") == {"light.bed": ("Warm", 0.0), "light.tv": ("Warm", 0.0)}
-    assert set(lib.resolve("ls_warm", t, ["light.tv"])["plan"]) == {"light.tv"}
-    assert set(lib.resolve("ls_red", t, ["light.desk"])["plan"]) == {"light.desk"}
-    assert names("gs_chase") == {"light.sofa": ("Red pulse", 0.0), "light.strip": ("Red pulse", 0.5),
-                                 "light.tv": ("Red pulse", 1.0)}
-    assert names("rs_party")["light.tv"] == ("Warm", 0.0)  # The light's own choice still beats its group.
+    assert names("ls_warm") == {"light.my_bed": ("Warm", 0.0), "light.my_tv": ("Warm", 0.0)}
+    assert set(lib.resolve("ls_warm", t, ["light.my_tv"])["plan"]) == {"light.my_tv"}
+    assert set(lib.resolve("ls_red", t, ["light.my_desk"])["plan"]) == {"light.my_desk"}
+    assert names("gs_chase") == {"light.my_sofa": ("Red pulse", 0.0), "light.my_strip": ("Red pulse", 0.5),
+                                 "light.my_tv": ("Red pulse", 1.0)}
+    assert names("rs_party")["light.my_tv"] == ("Warm", 0.0)  # The light's own choice still beats its group.
     assert lib.data["sequences"]["rs_calm"]["system"] is True
-    assert names("rgs_wing") == {"light.bed": ("Warm", 0.0), "light.desk": ("Red pulse", 0.0)}
-    assert names("hs_all")["light.desk"] == ("Warm", 0.0)  # The room's own choice still beats its room group.
-    assert set(names("hs_all")) == {"light.bed", "light.desk", "light.sofa", "light.strip", "light.tv"}
+    assert names("rgs_wing") == {"light.my_bed": ("Warm", 0.0), "light.my_desk": ("Red pulse", 0.0)}
+    assert names("hs_all")["light.my_desk"] == ("Warm", 0.0)  # The room's own choice still beats its room group.
+    assert set(names("hs_all")) == {"light.my_bed", "light.my_desk", "light.my_sofa", "light.my_strip", "light.my_tv"}
     assert lib.placement("rs_party", t) == ("room", "living") and lib.placement("rgs_wing", t) == ("floor", "first")
     assert lib.placement("ls_warm", t) == ("house", "house")
     assert model.migrate_v1(None) == {"effects": {}, "sequences": {}}

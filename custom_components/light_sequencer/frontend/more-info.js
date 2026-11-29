@@ -6,6 +6,9 @@
 // Defensive by design: it hooks the popup's light element (`more-info-light`) through Lit's
 // public `updated` lifecycle and appends one element to its shadow root. If HA renames that
 // element, changes how it renders, or the server doesn't answer, it adds nothing and logs once.
+// Its buttons are HA's own, through the shared ha-panel-kit.
+import {adopt, kitCss, el, button, iconButton} from './ha-panel-kit-0.5.0/index.js';
+
 const TAG = 'more-info-light';
 const SECTION = 'light-sequencer-section';
 const LEVEL_LABEL = {light: 'This light', room: 'Room', floor: 'Floor', house: 'House', effect: 'Effects'};
@@ -23,35 +26,18 @@ const CSS = `
 .wrap{border-top:1px solid var(--divider-color,rgba(127,127,127,.2));padding-top:16px}
 h3{margin:0 0 12px;font-size:16px;font-weight:500;color:var(--primary-text-color)}
 .levels{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.chip{font:inherit;font-size:13px;border:1px solid var(--divider-color,rgba(127,127,127,.3));background:none;
-  color:var(--primary-text-color);border-radius:16px;padding:6px 12px;cursor:pointer;min-height:32px;max-width:100%;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chip small{color:var(--secondary-text-color);margin-right:4px}
-.chip[aria-pressed="true"]{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,#fff)}
-.chip[aria-pressed="true"] small{color:inherit;opacity:.8}
-.row{display:flex;align-items:center;gap:8px;padding:6px 0;min-height:40px}
+.row{display:flex;align-items:center;gap:4px;padding:2px 0;min-height:48px}
 .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--primary-text-color)}
 .playing{color:var(--primary-color);font-size:12px;margin-left:6px}
-.btn{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;border:0;cursor:pointer;
-  background:var(--secondary-background-color,rgba(127,127,127,.12));color:var(--primary-text-color)}
-.btn.on{background:var(--primary-color);color:var(--text-primary-color,#fff)}
-.btn:disabled{opacity:.4;cursor:default}
-.btn svg{width:20px;height:20px;fill:currentColor}
+.on{color:var(--primary-color)}
 .err{color:var(--error-color,#db4437);font-size:13px;margin-top:8px}
 .note{color:var(--secondary-text-color);font-size:13px}`;
-
-function icon(path) {
-  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"></path></svg>`;
-}
-
-function escapeHtml(text) {
-  return String(text).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-}
 
 class LightSequencerSection extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({mode: 'open'});
+    adopt(this.shadowRoot, kitCss);
     this._data = null;
     this._pick = null; // "level|target" chosen in the picker
     this._error = '';
@@ -109,7 +95,8 @@ class LightSequencerSection extends HTMLElement {
   render() {
     const levels = this._data?.levels || [];
     this.style.display = levels.length ? '' : 'none';
-    if (!levels.length) { this.shadowRoot.innerHTML = ''; return; }
+    const root = this.shadowRoot;
+    if (!levels.length) { root.replaceChildren(); return; }
     const key = l => `${l.level}|${l.target}`;
     if (!levels.some(l => key(l) === this._pick)) {
       // Default to the level of whatever plays on this light now, else the light itself.
@@ -118,34 +105,32 @@ class LightSequencerSection extends HTMLElement {
     }
     const level = levels.find(l => key(l) === this._pick);
     const canControl = this._data.can_control !== false;
-    const chips = levels.map(l => `<button class="chip" data-pick="${escapeHtml(key(l))}" aria-pressed="${key(l) === this._pick}"
-      title="${escapeHtml(LEVEL_LABEL[l.level])}: ${escapeHtml(l.name)}"><small>${escapeHtml(LEVEL_LABEL[l.level])}</small>${
-      ['light', 'house', 'effect'].includes(l.level) ? '' : escapeHtml(l.name)}</button>`).join('');
+    const isEffect = level.level === 'effect';
+    // HA's own buttons, through the shared kit: where to look, then play / stop per sequence.
+    const picks = levels.map(l => button(
+      ['light', 'house', 'effect'].includes(l.level) ? LEVEL_LABEL[l.level] : `${LEVEL_LABEL[l.level]}: ${l.name}`,
+      {appearance: key(l) === this._pick ? 'filled' : 'outlined', size: 'small',
+        onClick: () => { this._pick = key(l); this.render(); }}));
     const rows = level.sequences.map(s => {
       const playing = s.running.length > 0;
-      return `<div class="row"><span class="name">${escapeHtml(s.name)}${
-        s.here ? '<span class="playing">playing here</span>' : playing ? '<span class="playing">playing</span>' : ''}</span>
-        <button class="btn${s.here ? ' on' : ''}" data-play="${escapeHtml(s.id)}" aria-label="Play ${escapeHtml(s.name)}" ${
-          canControl ? '' : 'disabled'}>${icon(PLAY)}</button>
-        <button class="btn" data-stop="${escapeHtml(s.id)}" aria-label="Stop ${escapeHtml(s.name)}" ${
-          playing && canControl ? '' : 'disabled'}>${icon(STOP)}</button></div>`;
-    }).join('');
-    this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="wrap"><h3>Sequences</h3>
-      <div class="levels" role="group" aria-label="Level">${chips}</div>${rows}
-      ${canControl ? '' : '<div class="note">View only.</div>'}
-      ${this._error ? `<div class="err" role="alert">${escapeHtml(this._error)}</div>` : ''}</div>`;
-    this.shadowRoot.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
-      this._pick = b.dataset.pick; this.render();
-    }));
-    this.shadowRoot.querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => {
-      const message = {type: 'light_sequencer/start', sequence_id: b.dataset.play};
-      if (level.level === 'effect') message.entity_ids = [this._entityId]; // On this light only.
-      this.act(message);
-    }));
-    this.shadowRoot.querySelectorAll('[data-stop]').forEach(b => b.addEventListener('click', () => {
-      this.act(level.level === 'effect' ? {type: 'light_sequencer/stop', entity_ids: [this._entityId]}
-        : {type: 'light_sequencer/stop', sequence_id: b.dataset.stop});
-    }));
+      return el('div', {class: 'row'},
+        el('span', {class: 'name'}, s.name,
+          s.here ? el('span', {class: 'playing'}, 'playing here') : playing ? el('span', {class: 'playing'}, 'playing') : null),
+        iconButton({path: PLAY, label: `Play ${s.name}`, disabled: !canControl, class: s.here ? 'on' : null, onClick: () => {
+          const message = {type: 'light_sequencer/start', sequence_id: s.id};
+          if (isEffect) message.entity_ids = [this._entityId]; // On this light only.
+          this.act(message);
+        }}),
+        iconButton({path: STOP, label: `Stop ${s.name}`, disabled: !(playing && canControl), onClick: () =>
+          this.act(isEffect ? {type: 'light_sequencer/stop', entity_ids: [this._entityId]}
+            : {type: 'light_sequencer/stop', sequence_id: s.id})}));
+    });
+    root.replaceChildren(el('style', null, CSS), el('div', {class: 'wrap'},
+      el('h3', null, 'Sequences'),
+      el('div', {class: 'levels', role: 'group', 'aria-label': 'Where'}, picks),
+      rows,
+      canControl ? null : el('div', {class: 'note'}, 'View only.'),
+      this._error ? el('div', {class: 'err', role: 'alert'}, this._error) : null));
   }
 }
 

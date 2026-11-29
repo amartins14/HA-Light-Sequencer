@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (unreleased)
+
+The panel and the light popup now use Home Assistant's own elements, through the shared ha-panel-kit 0.5.0 (included in the integration). Your theme applies to them exactly as it does to the rest of Home Assistant.
+
+- **Home Assistant's own pieces:** the header (with its sidebar button, and a back arrow in the editors), cards, buttons, icon buttons, the search field and every form field. Confirmations (leaving unsaved changes, deleting) use Home Assistant's own dialog.
+- **Adding:** the *Add sequence* button on the Play tab opens a new sequence straight away (or, with no effects yet, a new effect first), instead of asking which to add.
+- **Colours** are picked with the kit's themed colour picker. Home Assistant's own colour field would open the operating system's colour picker, which these apps don't use. The quick picks of colours and whites stay.
+- **No browser tooltips:** labels on buttons are for screen readers only.
+- Tests use placeholder entity IDs (`light.my_*`).
+
 ## 0.7.2 (2026-11-29)
 
 - **No more black page after an update.** A browser page left open across an update kept running the old panel against the new server. In 0.6 → 0.7 that left the panel blank (black) on the old Groups tab. Now:

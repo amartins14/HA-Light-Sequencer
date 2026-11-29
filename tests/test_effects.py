@@ -127,13 +127,13 @@ def test_system_sequences_are_hidden_from_popups_and_selects(lib):  # noqa: F811
     t = topo()
     alert = lib.save("effects", {"name": "Doorbell", "effect": "strobe", "system": True}, t)
     alarm = lib.save("sequences", {"name": "Alarm", "system": True,
-                                   "parts": [{"effect": alert["id"], "lights": ["light.bed"]}]}, t)
-    bed = {row["level"]: [s["name"] for s in row["sequences"]] for row in lib.for_light("light.bed", t)}
+                                   "parts": [{"effect": alert["id"], "lights": ["light.my_bed"]}]}, t)
+    bed = {row["level"]: [s["name"] for s in row["sequences"]] for row in lib.for_light("light.my_bed", t)}
     assert "Doorbell" not in bed["effect"] and bed["room"] == ["Calm"] and "light" not in bed
     assert lib.resolve(alarm["id"], t)["plan"] and lib.is_system(alarm["id"])
     targets = {(level, target): ids for level, target, _name, ids in lib.targets(t)}
     assert alert["id"] not in [i for ids in targets.values() for i in ids]
-    assert lib.resolve(alert["id"], t, ["light.bed"])["plan"]  # Still playable from actions.
+    assert lib.resolve(alert["id"], t, ["light.my_bed"])["plan"]  # Still playable from actions.
     assert lib.is_system(alert["id"]) and not lib.is_system(lib.ids["Warm"])
 
 

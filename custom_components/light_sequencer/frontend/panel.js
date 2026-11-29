@@ -1,6 +1,15 @@
 // Light Sequencer panel: Play (rooms and their sequences), Sequences and Effects (searchable
 // lists), with full-page editors. Editing goes through the admin-only websocket commands;
 // other users see and play only what covers their own lights.
+//
+// Every Home Assistant element (header, cards, buttons, fields, dialogs, icons) comes from the
+// shared ha-panel-kit, so the user's theme applies exactly and an HA change needs only a kit
+// fix. This file creates no ha-* elements and no native controls itself; only the colour
+// strip and colour cards of the effect editor are drawn here, with HA theme variables.
+import {
+  adopt, kitCss, loadHa, page, card, button as kitButton, iconButton as kitIconButton, icon as kitIcon,
+  textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorField,
+} from './ha-panel-kit-0.5.0/index.js';
 
 // The version this file belongs to, from its own URL (panel.js?v=0.7.2). Compared with the
 // server's, so a page still running an older panel asks for a reload.
@@ -12,7 +21,6 @@ const STEP_MODES = [['hs', 'Colour', 'palette'], ['color_temp', 'White', 'thermo
 const PRESETS = [['Red', 0, 100], ['Orange', 30, 100], ['Yellow', 55, 100], ['Green', 120, 100], ['Cyan', 180, 100],
   ['Blue', 230, 100], ['Purple', 275, 100], ['Pink', 320, 80]];
 const WHITES = [['Candle', 2200], ['Warm', 2700], ['Soft', 3000], ['Neutral', 4000], ['Daylight', 5000], ['Cool', 6500]];
-const WHEEL = 'ha-hs-color-picker';
 const ICONS = {
   chevron: 'M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z',
   left: 'M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z',
@@ -95,7 +103,7 @@ ha-selector{display:block}
 .steps{display:flex;flex-direction:column;gap:12px;margin-top:12px}
 .step{padding:8px 12px 16px;border-radius:12px;border:1px solid var(--divider-color,rgba(127,127,127,.2));
   background:var(--card-background-color)}
-.step-head{display:flex;align-items:center;gap:10px}
+.step-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .step-title{font-weight:500;white-space:nowrap}
 .step-head .spacer{min-width:0}
 .swatch{width:24px;height:24px;border-radius:50%;flex:none;border:1px solid var(--divider-color,rgba(127,127,127,.3))}
@@ -109,7 +117,8 @@ ha-selector{display:block}
 .step-body.with-color{grid-template-columns:auto minmax(0,1fr);align-items:start}
 .controls{display:flex;flex-direction:column;gap:16px;min-width:0}
 .timing{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.color{display:flex;flex-direction:column;align-items:center;gap:12px;width:220px}
+.color{display:flex;flex-direction:column;gap:12px;min-width:200px}
+.color-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .chooser .modes{margin-top:8px}
 .color ha-hs-color-picker{display:block;width:220px;height:220px}
 .color ha-selector{width:100%}
@@ -137,9 +146,9 @@ section.group > .fields{margin-top:12px}
 .label-small{font-size:12px;color:var(--secondary-text-color);margin:12px 0 6px}
 .flow-strip{display:flex;height:32px;border-radius:8px;overflow:hidden;margin-top:12px;
   border:1px solid var(--divider-color,rgba(127,127,127,.3))}
-.flow-strip button{border:0;padding:0;margin:0;min-width:8px;cursor:pointer}
-.flow-strip button + button{border-left:1px solid rgba(0,0,0,.35)}
-.flow-strip button.on{box-shadow:inset 0 0 0 3px var(--primary-text-color)}
+.flow-strip > *{border:0;padding:0;margin:0;min-width:8px;cursor:pointer}
+.flow-strip > * + *{border-left:1px solid rgba(0,0,0,.35)}
+.flow-strip > .on{box-shadow:inset 0 0 0 3px var(--primary-text-color)}
 .board{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .pt{display:flex;flex-direction:column;width:116px;padding:0;border-radius:12px;overflow:hidden;cursor:pointer;font:inherit;
   text-align:left;color:var(--primary-text-color);background:var(--card-background-color);
@@ -212,9 +221,25 @@ function icon(name) {
   return svg;
 }
 
+// HA's icon button (through the kit), with one of the icons above.
 function iconButton(name, label, onclick, extra = {}) {
-  return el('button', {type: 'button', class: `icon${extra.on ? ' on' : ''}`, title: label, 'aria-label': label, onclick,
-    disabled: extra.disabled}, icon(name));
+  return kitIconButton({path: ICONS[name], label, onClick: onclick, disabled: !!extra.disabled, class: extra.on ? 'on' : null});
+}
+
+// HA's button (through the kit). opts: appearance, variant, size, icon (a name from ICONS), disabled.
+function button(label, onclick, opts = {}) {
+  return kitButton(label, {...opts, icon: opts.icon ? ICONS[opts.icon] : undefined, onClick: onclick});
+}
+
+// The effect editor's own colour strip and cards: something to press that isn't a native control.
+function pressable(attrs = {}, ...children) {
+  const {disabled, ...rest} = attrs;
+  const node = el('div', {role: 'button', ...rest, tabindex: disabled ? '-1' : '0', 'aria-disabled': disabled ? 'true' : null},
+    ...children);
+  node.addEventListener('keydown', event => {
+    if ((event.key === 'Enter' || event.key === ' ') && !disabled) { event.preventDefault(); node.click(); }
+  });
+  return node;
 }
 
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -252,28 +277,6 @@ function rgbToHs([r, g, b]) {
     h = (h * 60 + 360) % 360;
   }
   return [Math.round(h), max ? Math.round((delta / max) * 100) : 0];
-}
-
-// The colour wheel ships with HA's light popup rather than its core bundle. Rendering a hidden
-// popup body for a light once makes HA load it, without opening anything.
-let wheelLoading = null;
-function loadWheel(hass) {
-  if (customElements.get(WHEEL)) return Promise.resolve(true);
-  if (wheelLoading) return wheelLoading;
-  if (!customElements.get('more-info-content')) return Promise.resolve(false);
-  const stateObj = Object.values(hass.states).find(s => s.entity_id.startsWith('light.')) || {
-    entity_id: 'light.light_sequencer', state: 'on', context: {}, last_changed: '', last_updated: '',
-    attributes: {supported_color_modes: ['hs'], color_mode: 'hs', hs_color: [0, 100], brightness: 255}};
-  const holder = el('div', {style: 'display:none', 'aria-hidden': 'true'});
-  const content = document.createElement('more-info-content');
-  content.hass = hass;
-  content.stateObj = stateObj;
-  holder.append(content);
-  document.body.append(holder);
-  wheelLoading = Promise.race([customElements.whenDefined(WHEEL), new Promise(r => setTimeout(r, 8000))])
-    .then(() => !!customElements.get(WHEEL))
-    .finally(() => holder.remove());
-  return wheelLoading;
 }
 
 
@@ -324,11 +327,7 @@ const HUE_NAMES = [[0, 'Red'], [18, 'Red-orange'], [32, 'Orange'], [48, 'Amber']
   [120, 'Green'], [160, 'Teal'], [185, 'Cyan'], [210, 'Sky blue'], [235, 'Blue'], [260, 'Indigo'], [280, 'Purple'],
   [305, 'Magenta'], [335, 'Pink'], [360, 'Red']];
 
-function haIcon(name) {
-  const node = document.createElement('ha-icon');
-  node.icon = name;
-  return node;
-}
+const haIcon = name => kitIcon(name);
 
 const r2 = x => Math.round(x * 100) / 100;
 const round1 = x => Math.round(x * 10) / 10;
@@ -570,24 +569,11 @@ const HELP = {
 const SHELL_CSS = `
 :host{display:flex;flex-direction:column;height:100%;background:var(--primary-background-color);
   color:var(--primary-text-color);font-family:var(--ha-font-family-body,Roboto,sans-serif);--gap:16px}
-header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
-  background:var(--app-header-background-color,var(--primary-color));color:var(--app-header-text-color,#fff);
-  border-bottom:var(--app-header-border-bottom,none)}
-.toolbar{display:flex;align-items:center;gap:4px;height:var(--header-height,56px);padding:0 4px 0 4px}
-.toolbar .title{flex:1;min-width:0;margin-left:12px;font-size:var(--ha-font-size-xl,20px);font-weight:400;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.toolbar button.icon{color:inherit}
-.toolbar button.icon:hover{background:rgba(127,127,127,.18)}
-.tabs{display:flex;gap:0;padding:0 8px;overflow-x:auto}
-.tab{font:inherit;font-size:14px;font-weight:500;border:0;background:none;color:inherit;opacity:.75;cursor:pointer;
-  padding:0 16px;height:48px;display:inline-flex;align-items:center;gap:8px;border-bottom:2px solid transparent;white-space:nowrap}
-.tab[aria-selected="true"]{opacity:1;border-bottom-color:currentColor}
-.tab:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 0;max-width:1440px;margin:0 auto;box-sizing:border-box}
 .content{flex:1;min-height:0;overflow:auto;padding:16px 16px 96px}
 .wrap{max-width:1040px;margin:0 auto}
-.card,ha-card.card{display:block;background:var(--ha-card-background,var(--card-background-color));
-  border-radius:var(--ha-card-border-radius,12px);border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color));
-  box-shadow:var(--ha-card-box-shadow,none);overflow:visible}
+.hpk-card{overflow:visible}
+.flush > .hpk-card-body{padding:0}
 .card-head{display:flex;align-items:center;gap:12px;padding:16px 16px 0}
 .card-head .icon-bubble{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;
   background:rgba(var(--rgb-primary-color,3,169,244),.12);color:var(--primary-color)}
@@ -598,29 +584,21 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
 .live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--primary-color)}
 .live::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.room-body{padding-top:4px}
+.hpk-card-head .card-head{flex:1;min-width:0;padding:0}
+.content{padding-top:12px}
 .floor-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:24px 4px 12px}
 .floor-head:first-child{margin-top:4px}
 .floor-name{font-size:14px;font-weight:500;color:var(--secondary-text-color);margin-right:8px;display:inline-flex;align-items:center;gap:8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{font:inherit;font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px 0 8px;
-  border-radius:16px;cursor:pointer;border:1px solid var(--divider-color,rgba(127,127,127,.3));background:none;color:var(--primary-text-color)}
-.chip svg{width:18px;height:18px;color:var(--secondary-text-color)}
-.chip:hover{background:var(--secondary-background-color)}
-.chip.on{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,#fff)}
-.chip.on svg{color:inherit}
-.chip:disabled{opacity:.45;cursor:default}
-.chip:focus-visible,.row:focus-visible,.lamp-btn:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+.row:focus-visible,.lamp-btn:focus-visible,[role=button]:focus-visible,[role=radio]:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .lamps{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:12px;padding-top:10px;border-top:1px solid var(--divider-color,rgba(127,127,127,.2))}
 .lamp-btn{font:inherit;font-size:13px;display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:2px 0;cursor:pointer;
   color:var(--secondary-text-color)}
 .lamp-btn:hover{color:var(--primary-text-color)}
 .lamp-dot{width:12px;height:12px;border-radius:50%;background:var(--disabled-color,#bdbdbd);flex:none}
 .hint{font-size:13px;color:var(--secondary-text-color)}
-.search{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border-bottom:1px solid var(--divider-color,rgba(127,127,127,.2))}
-.search svg{color:var(--secondary-text-color)}
-.search input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:15px;color:var(--primary-text-color);outline:none;height:100%}
-.filters{display:flex;gap:8px;padding:10px 12px;overflow-x:auto;border-bottom:1px solid var(--divider-color,rgba(127,127,127,.2))}
-.filters .chip{flex:none;padding:0 12px}
+.search{padding:12px 16px;border-bottom:1px solid var(--divider-color,rgba(127,127,127,.2))}
 .table-head,.row{display:grid;grid-template-columns:40px minmax(0,2fr) minmax(0,1.2fr) 96px 48px;align-items:center;gap:12px;padding:0 8px 0 16px}
 .table-head{height:44px;font-size:12px;font-weight:500;color:var(--secondary-text-color);
   border-bottom:1px solid var(--divider-color,rgba(127,127,127,.2))}
@@ -633,54 +611,21 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
 .row .where{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .swatches{margin-top:0;max-width:none}
 .row-empty{padding:32px 16px;text-align:center;color:var(--secondary-text-color)}
-.fab{position:fixed;right:24px;bottom:24px;z-index:3;font:inherit;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:8px;
-  height:56px;padding:0 20px 0 16px;border:0;border-radius:var(--ha-fab-border-radius,16px);cursor:pointer;
-  background:var(--primary-color);color:var(--text-primary-color,#fff);box-shadow:0 3px 5px -1px rgba(0,0,0,.2),0 6px 10px 0 rgba(0,0,0,.14),0 1px 18px 0 rgba(0,0,0,.12)}
-.fab svg{width:24px;height:24px}
-.fab:focus-visible{outline:2px solid var(--primary-text-color);outline-offset:2px}
+.fab{position:fixed;right:24px;bottom:24px;z-index:3}
 .stack{display:flex;flex-direction:column;gap:16px}
-.list-row{display:flex;align-items:center;gap:16px;min-height:64px;padding:8px 16px;cursor:pointer;border:0;background:none;
-  font:inherit;color:inherit;width:100%;text-align:left;border-top:1px solid var(--divider-color,rgba(127,127,127,.2))}
-.list-row:first-of-type{border-top:0}
-.list-row:hover{background:var(--secondary-background-color)}
-.list-row .t{flex:1;min-width:0}
-.list-row svg.go{color:var(--secondary-text-color)}
 .section-title{font-size:16px;font-weight:500;padding:16px 16px 8px}
 .empty-state{text-align:center;padding:40px 24px}
 .empty-state .big{width:64px;height:64px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;
   background:rgba(var(--rgb-primary-color,3,169,244),.12);color:var(--primary-color)}
 .empty-state .big svg{width:32px;height:32px}
 .empty-state h2{margin:0 0 6px;font-size:20px;font-weight:400}
-.editor-card{padding:8px 16px 16px;margin-top:16px}
+.editor-card{margin-top:16px}
+.editor-card > .hpk-card-body{padding:8px 16px 16px}
 .editor-card:first-child{margin-top:0}
 .editor-card > h2:first-child{margin-top:8px}
 .id-line{font-size:12px;color:var(--secondary-text-color);margin-top:12px}
-.scrim{position:fixed;inset:0;z-index:10;background:var(--mdc-dialog-scrim-color,rgba(0,0,0,.32));display:grid;place-items:center;padding:16px}
-.dialog{width:min(560px,100%);max-height:calc(100% - 32px);overflow:auto;border-radius:var(--ha-dialog-border-radius,28px);
-  background:var(--ha-dialog-surface-background,var(--mdc-theme-surface,var(--card-background-color)));color:var(--primary-text-color);
-  box-shadow:0 11px 15px -7px rgba(0,0,0,.2),0 24px 38px 3px rgba(0,0,0,.14)}
-.dialog-head{display:flex;align-items:center;gap:8px;padding:12px 12px 0 24px}
-.dialog-head h2{flex:1;margin:12px 0;font-size:22px;font-weight:400}
-.dialog-body{padding:0 24px 8px;color:var(--secondary-text-color);font-size:14px;line-height:1.5}
-.dialog-list{padding:0 0 8px}
-.dialog-list .list-row{padding:8px 24px}
-.dialog-list .list-row[disabled]{opacity:.5;cursor:default}
-.dialog-actions{display:flex;justify-content:flex-end;gap:8px;padding:8px 16px 16px}
-.text-btn{font:inherit;font-size:14px;font-weight:500;border:0;background:none;color:var(--primary-color);padding:0 12px;height:40px;
-  border-radius:20px;cursor:pointer}
-.text-btn:hover{background:rgba(var(--rgb-primary-color,3,169,244),.08)}
-.text-btn.danger{color:var(--error-color,#db4437)}
 .error{margin:0 0 12px}
 .wrap.wide{max-width:1440px}
-.hl{display:inline-flex;align-items:center;gap:6px;max-width:100%;vertical-align:top}
-.hl>span{min-width:0}
-.help{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;margin:0;border:0;border-radius:50%;background:none;color:var(--secondary-text-color,#727272);cursor:pointer;-webkit-tap-highlight-color:transparent}
-.help svg{display:block;width:18px;height:18px;fill:currentColor}
-.help::after{content:'';position:absolute;inset:-11px}
-.help:hover{color:var(--primary-color,#03a9f4)}
-.help:focus-visible{color:var(--primary-color,#03a9f4);outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
-.tip{position:fixed;z-index:1000;pointer-events:none;width:min(300px,calc(100vw - 16px));box-sizing:border-box;padding:12px 14px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#212121);border:1px solid var(--divider-color,rgba(0,0,0,.12));border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:14px;font-weight:400;line-height:1.45;text-transform:none;letter-spacing:normal}
-@media (prefers-color-scheme:dark){.help{color:var(--secondary-text-color,#9e9e9e)}.tip{background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color,#e1e1e1);border-color:var(--divider-color,rgba(225,225,225,.12))}}
 .switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
 .switch-row > ha-selector{flex:none}
 .parts-head{display:flex;align-items:center;gap:4px;margin:24px 4px 8px}
@@ -696,6 +641,7 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
 .side .preview{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;max-width:360px}
 .side .lamp{width:100%;height:auto;aspect-ratio:1}
 .part .modes{margin-top:8px}
+.modes{display:flex;flex-wrap:wrap;gap:8px}
 .add-part{margin-top:12px}
 .plan-room{margin-top:12px}
 .plan-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto 22px;align-items:center;gap:8px;min-height:30px;font-size:14px}
@@ -705,6 +651,7 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
 .plan-part{font-size:11px;font-weight:600;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
   background:var(--secondary-background-color);color:var(--secondary-text-color)}
 .row .go{color:var(--secondary-text-color);display:grid;place-items:center}
+.row .on{color:var(--primary-color)}
 @media (max-width: 1000px){
   .editor-grid{grid-template-columns:minmax(0,1fr)}
   .editor-grid .side{position:static;order:-1}
@@ -719,72 +666,6 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
   .fab{right:16px;bottom:16px}
 }`;
 
-// A label with a (?) right after it (the shared help-icon spec). The explanation shows in a
-// tooltip outside any card: while the mouse is over the icon, while it has keyboard focus, or
-// after a tap until the next tap elsewhere or a scroll. Only one shows at a time.
-const HELP_ICON = 'M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,6A4,4 0 0,0 8,10H10A2,2 0 0,1 12,8A2,2 0 0,1 14,10C14,12 11,11.75 11,15H13C13,12.75 16,12.5 16,10A4,4 0 0,0 12,6Z';
-let tip = null;
-let touch = false;
-
-function hideTip() {
-  if (!tip) return;
-  tip.off?.();
-  tip.node.remove();
-  tip = null;
-}
-
-function showTip(btn, text) {
-  hideTip();
-  const r = btn.getBoundingClientRect();
-  const w = Math.min(300, innerWidth - 16);
-  const n = document.createElement('div');
-  n.className = 'tip';
-  n.setAttribute('role', 'tooltip');
-  n.textContent = text;
-  n.style.left = `${Math.max(8, Math.min(r.left - 12, innerWidth - w - 8))}px`;
-  if (r.bottom < innerHeight * 0.6) n.style.top = `${r.bottom + 8}px`;
-  else n.style.bottom = `${innerHeight - r.top + 8}px`;
-  btn.getRootNode().append(n); // The panel's shadow root: outside every card.
-  tip = {btn, node: n};
-}
-
-function hl(label, text) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', HELP_ICON);
-  svg.append(path);
-  const btn = el('button', {type: 'button', class: 'help', 'aria-label': `About ${label}`, 'aria-description': text}, svg);
-  btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') showTip(btn, text); });
-  btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
-  btn.addEventListener('focus', () => { if (!touch) showTip(btn, text); });
-  btn.addEventListener('blur', () => { if (!touch) hideTip(); });
-  btn.addEventListener('pointerdown', e => { touch = e.pointerType !== 'mouse'; });
-  btn.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!touch) return;
-    if (tip?.btn === btn) { hideTip(); return; }
-    showTip(btn, text);
-    const close = ev => { if (!ev.composedPath().includes(btn)) hideTip(); };
-    // Scrolls inside the panel stay in its shadow root, so listen there as well as on the window.
-    const root = btn.getRootNode();
-    tip.off = () => {
-      removeEventListener('pointerdown', close, true);
-      removeEventListener('scroll', close, true);
-      root.removeEventListener('scroll', close, true);
-    };
-    setTimeout(() => {
-      if (tip?.btn !== btn) return;
-      addEventListener('pointerdown', close, true);
-      addEventListener('scroll', close, true);
-      root.addEventListener('scroll', close, true);
-    }, 0);
-  });
-  return el('span', {class: 'hl'}, el('span', {}, label), btn);
-}
-
 function fire(node, type, detail) {
   node.dispatchEvent(new CustomEvent(type, {detail, bubbles: true, composed: true}));
 }
@@ -793,27 +674,27 @@ class LightSequencerPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({mode: 'open'});
+    adopt(this.shadowRoot, kitCss);
     this.data = null;
     this.tab = 'play';
     this.editor = null; // {collection, item, isNew, saved}
-    this.dialog = null; // {title, body, rows, actions}
+    this.dialog = false; // a kit dialog (ask) is open: don't redraw underneath it
     this.search = '';
     this.kindFilter = '';
     this.error = '';
     this._selectors = []; // HA pickers in the open editor; they need fresh `hass`.
-    this._wheelWaiters = []; // Colour pickers to upgrade once HA's colour wheel has loaded.
     this._lamps = []; // [entity_id, dot] on the Play tab, recoloured as lights change.
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (this._menu) this._menu.hass = hass;
     this._selectors = this._selectors.filter(node => node.isConnected);
     for (const node of this._selectors) node.hass = hass;
     this.paintLamps();
     if (first) {
-      this.load().then(() => this.subscribe());
+      // HA loads its elements lazily; have them all before the first render (kit rule).
+      loadHa(hass).catch(() => false).then(() => this.load()).then(() => this.subscribe());
       // After Home Assistant restarts (often for an update) the page reconnects without
       // reloading: fetch the state again, so a new server version is noticed straight away.
       this._onReady = () => this.load();
@@ -822,8 +703,9 @@ class LightSequencerPanel extends HTMLElement {
   }
 
   set narrow(narrow) {
+    const changed = this._narrow !== undefined && this._narrow !== narrow;
     this._narrow = narrow;
-    if (this._menu) this._menu.narrow = narrow;
+    if (changed && this.data && !this.editor && !this.dialog) this.render(); // The header's sidebar button.
   }
 
   disconnectedCallback() {
@@ -871,12 +753,11 @@ class LightSequencerPanel extends HTMLElement {
 
   // A full-page message with a Reload button, instead of a blank (black) page.
   notice(title, body) {
-    return el('div', {class: 'card empty-state', role: 'alert'},
+    return card({class: 'empty-state'}, el('div', {role: 'alert'},
       el('div', {class: 'big'}, icon('sequence')),
       el('h2', {}, title),
       el('div', {class: 'hint'}, body),
-      el('div', {style: 'margin-top:16px'}, el('button', {class: 'chip on', type: 'button',
-        onclick: () => location.reload()}, 'Reload')));
+      el('div', {style: 'margin-top:16px'}, button('Reload', () => location.reload()))));
   }
 
   toast(message) { fire(this, 'hass-notification', {message}); }
@@ -1000,14 +881,8 @@ class LightSequencerPanel extends HTMLElement {
       for (const step of item.steps || []) {
         if (step.mode === 'rgb') { step.hs = rgbToHs(step.rgb || [255, 255, 255]); step.mode = 'hs'; delete step.rgb; }
       }
-      loadWheel(this._hass).then(() => {
-        const waiting = this._wheelWaiters;
-        this._wheelWaiters = [];
-        waiting.forEach(fill => fill());
-      });
     }
     this.editor = {collection, item, isNew, saved: null};
-    this.dialog = null;
     this.render();
     // The forms fill in defaults as they draw, so compare against the item as first drawn.
     if (!isNew) this.editor.saved = JSON.stringify(item);
@@ -1021,12 +896,17 @@ class LightSequencerPanel extends HTMLElement {
 
   closeEditor(force = false) {
     if (!force && this.dirty()) {
-      this.confirm('Leave without saving?', 'Your changes will be lost.', 'Leave', () => this.closeEditor(true));
+      this.askUser({title: 'Leave without saving?', text: 'Your changes will be lost.', confirm: 'Leave', danger: true})
+        .then(ok => { if (ok) this.closeEditor(true); });
       return;
     }
     this.editor = null;
-    this.dialog = null;
     this.load();
+  }
+
+  addNew() {
+    if (!this.list('effects').length) { this.toast('Add an effect first; a sequence plays effects.'); this.newItem('effects'); return; }
+    this.newItem('sequences');
   }
 
   blankPart(where = {}) {
@@ -1064,91 +944,74 @@ class LightSequencerPanel extends HTMLElement {
 
   remove() {
     const {collection, item} = this.editor;
-    this.confirm(`Delete “${item.name}”?`, 'This can’t be undone.', 'Delete', async () => {
+    this.askUser({title: `Delete “${item.name}”?`, text: 'This can’t be undone.', confirm: 'Delete', danger: true}).then(async ok => {
+      if (!ok) return;
       try {
         await this.ws({type: 'delete', collection, item_id: item.id});
         this.toast(`Deleted “${item.name}”`);
         this.editor = null;
-        this.dialog = null;
         await this.load();
       } catch (err) {
-        this.dialog = null;
         this.toast(err?.message || 'Couldn’t delete it.');
-        this.render();
       }
-    }, true);
+    });
   }
 
   // ---- dialogs ---------------------------------------------------------------------------
-  confirm(title, body, label, onOk, danger = false) {
-    this.dialog = {title, body, actions: [
-      el('button', {class: 'text-btn', type: 'button', onclick: () => { this.dialog = null; this.render(); }}, 'Cancel'),
-      el('button', {class: `text-btn${danger ? ' danger' : ''}`, type: 'button', onclick: onOk}, label)]};
-    this.render();
-  }
-
-  addDialog() {
-    const noEffects = !this.list('effects').length;
-    this.dialog = {title: 'Add', rows: COLLECTIONS.map(collection => {
-      const kind = KINDS[collection];
-      const why = collection === 'sequences' && noEffects ? 'Add an effect first.' : '';
-      return el('button', {class: 'list-row', type: 'button', disabled: !!why,
-        onclick: () => { if (!why) this.newItem(collection); }},
-      el('span', {class: 'card-head', style: 'padding:0'}, el('span', {class: 'icon-bubble'}, icon(kind.icon))),
-      el('span', {class: 't'}, el('div', {class: 'card-title'}, kind.name), el('div', {class: 'card-sub', style: 'white-space:normal'}, why || kind.about)),
-      icon('open'));
-    })};
-    this.render();
-  }
-
-  dialogView() {
-    const {title, body, rows, actions} = this.dialog;
-    const close = () => { this.dialog = null; this.render(); };
-    return el('div', {class: 'scrim', onclick: event => { if (event.target === event.currentTarget) close(); }},
-      el('div', {class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title},
-        el('div', {class: 'dialog-head'}, el('h2', {}, title), iconButton('close', 'Close', close)),
-        body ? el('div', {class: 'dialog-body'}, body) : null,
-        rows ? el('div', {class: 'dialog-list'}, rows) : null,
-        actions ? el('div', {class: 'dialog-actions'}, actions) : null));
+  // HA's own dialog, through the kit. Nothing redraws underneath it while it's open.
+  async askUser(opts) {
+    this.dialog = true;
+    try {
+      return await ask(this.shadowRoot, opts);
+    } finally {
+      this.dialog = false;
+    }
   }
 
   // ---- toolbar ---------------------------------------------------------------------------
-  mainToolbar() {
-    const menu = customElements.get('ha-menu-button') ? document.createElement('ha-menu-button') : null;
-    if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
-    this._menu = menu;
+  // The page around everything: HA's header (sidebar button, title, actions), then content.
+  frame(...content) {
+    if (this.editor) {
+      const {collection, item, isNew} = this.editor;
+      const playing = !isNew && this.playing(item.id);
+      const bar = page({title: item.name || (isNew ? `New ${KINDS[collection].name.toLowerCase()}` : 'Untitled'),
+        hass: this._hass, narrow: this._narrow, actions: [
+          collection === 'sequences' && !isNew && this.canPlay(collection, this.data.sequences[item.id] || item)
+            ? iconButton(playing ? 'stop' : 'play', playing ? 'Stop' : 'Play the saved version', () =>
+              this.act(() => this.ws(playing ? {type: 'stop', sequence_id: item.id} : {type: 'start', sequence_id: item.id})))
+            : null,
+          !isNew ? iconButton('copy', 'Duplicate', () => this.duplicate()) : null,
+          !isNew ? iconButton('delete', 'Delete', () => this.remove()) : null,
+        ].filter(Boolean)}, ...content);
+      // A full-page editor goes back, as HA's own sub-pages do, instead of opening the sidebar.
+      const nav = bar.querySelector('[slot=navigationIcon]') || bar.querySelector('.hpk-bar');
+      const back = iconButton('back', 'Back', () => this.closeEditor());
+      if (nav?.matches('[slot=navigationIcon]')) nav.replaceChildren(back);
+      else if (nav) nav.firstElementChild?.replaceWith(back);
+      return bar;
+    }
     const anyRunning = (this.data?.runs || []).length > 0;
-    const tabs = this.data && this.canEdit ? [['play', 'Play'], ['sequences', 'Sequences'], ['effects', 'Effects']] : [];
-    return el('header', {},
-      el('div', {class: 'toolbar'}, menu, el('div', {class: 'title'}, 'Sequences'),
-        anyRunning && this.canEdit ? el('button', {class: 'text-btn', style: 'color:inherit', type: 'button', onclick: () => this.stopAll()},
-          'Stop all') : null),
-      tabs.length ? el('div', {class: 'tabs', role: 'tablist'}, tabs.map(([id, label]) =>
-        el('button', {class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(this.tab === id),
-          onclick: () => { this.tab = id; this.search = ''; this.render(); }}, label))) : null);
+    const tabs = this.data && this.canEdit && !this.outdated ? [['play', 'Play'], ['sequences', 'Sequences'], ['effects', 'Effects']] : [];
+    return page({title: 'Sequences', hass: this._hass, narrow: this._narrow,
+      actions: anyRunning && this.canEdit ? [iconButton('stop', 'Stop all', () => this.stopAll())] : []},
+    tabs.length ? el('div', {class: 'tabs', role: 'tablist'}, tabs.map(([id, label]) =>
+      button(label, () => { this.tab = id; this.search = ''; this.render(); },
+        {appearance: this.tab === id ? 'filled' : 'plain', size: 'small'}))) : null,
+    ...content);
   }
 
-  editorToolbar() {
-    const {collection, item, isNew} = this.editor;
-    const playing = !isNew && this.playing(item.id);
-    return el('header', {}, el('div', {class: 'toolbar'},
-      iconButton('back', 'Back', () => this.closeEditor()),
-      el('div', {class: 'title'}, item.name || (isNew ? `New ${KINDS[collection].name.toLowerCase()}` : 'Untitled')),
-      collection === 'sequences' && !isNew && this.canPlay(collection, this.data.sequences[item.id] || item)
-        ? iconButton(playing ? 'stop' : 'play', playing ? 'Stop' : 'Play the saved version', () =>
-          this.act(() => this.ws(playing ? {type: 'stop', sequence_id: item.id} : {type: 'start', sequence_id: item.id})))
-        : null,
-      !isNew ? iconButton('copy', 'Duplicate', () => this.duplicate()) : null,
-      !isNew ? iconButton('delete', 'Delete', () => this.remove()) : null));
+  // The page title, kept in step with the name field while editing.
+  setTitle(text) {
+    const title = this.shadowRoot.querySelector('[slot=title], .hpk-bar-title');
+    if (title) title.textContent = text;
   }
 
   // ---- Play tab --------------------------------------------------------------------------
   chip(s) {
     const on = this.playing(s.id);
     const ok = this.canPlay('sequences', s);
-    return el('button', {class: `chip${on ? ' on' : ''}`, type: 'button', disabled: !ok && !on,
-      title: on ? `Stop ${s.name}` : ok ? `Play ${s.name}` : 'You can’t control its lights',
-      onclick: () => this.toggle('sequences', s)}, icon(on ? 'stop' : 'play'), s.name);
+    return button(s.name, () => this.toggle('sequences', s),
+      {appearance: on ? 'accent' : 'outlined', size: 'small', icon: on ? 'stop' : 'play', disabled: !ok && !on});
   }
 
   // Sequences shown on the Play tab that belong to `test(place)`.
@@ -1164,28 +1027,26 @@ class LightSequencerPanel extends HTMLElement {
     const runs = (this.data.runs || []).filter(r => r.lights.some(e => ids.has(e)));
     const add = this.canEdit && area.id ? iconButton('plus', `New sequence for ${area.name}`,
       () => this.newItem('sequences', {areas: [area.id]})) : null;
-    return el('div', {class: 'card'},
-      el('div', {class: 'card-head'}, el('span', {class: 'icon-bubble'}, area.icon ? haIcon(area.icon) : icon('room')),
+    return card({header: el('div', {class: 'card-head'}, el('span', {class: 'icon-bubble'}, area.icon ? haIcon(area.icon) : icon('room')),
         el('div', {class: 't'}, el('div', {class: 'card-title'}, area.name),
           el('div', {class: 'card-sub'}, runs.length ? el('span', {class: 'live'}, runs.map(r => r.name).join(', '))
-            : `${lights.length} light${lights.length === 1 ? '' : 's'}`)), add),
-      el('div', {class: 'card-body'},
+            : `${lights.length} light${lights.length === 1 ? '' : 's'}`)), add)},
+      el('div', {class: 'room-body'},
         chips.length ? el('div', {class: 'chips'}, chips) : el('div', {class: 'hint'}, 'No sequences'),
         lights.length ? el('div', {class: 'lamps'}, lights.map(l => {
           const dot = el('span', {class: 'lamp-dot'});
           this._lamps.push([l.entity_id, dot]);
-          return el('button', {class: 'lamp-btn', type: 'button', title: `${l.name}: controls and effects`,
+          return pressable({class: 'lamp-btn', 'aria-label': `${l.name}: controls and effects`,
             onclick: () => this.moreInfo(l.entity_id)}, dot, l.name);
         })) : null));
   }
 
   playView() {
     if (!this.list('sequences').some(s => !s.system)) {
-      return el('div', {class: 'card empty-state'},
+      return card({class: 'empty-state'},
         el('div', {class: 'big'}, icon('sequence')),
         el('h2', {}, 'No sequences yet'),
-        this.canEdit ? el('div', {style: 'margin-top:16px'}, el('button', {class: 'chip on', type: 'button',
-          onclick: () => this.addDialog()}, icon('plus'), 'Add')) : null);
+        this.canEdit ? el('div', {style: 'margin-top:16px'}, button('Add', () => this.addNew(), {icon: 'plus'})) : null);
     }
     const blocks = [];
     const house = this.placed(p => p.level === 'house');
@@ -1244,12 +1105,12 @@ class LightSequencerPanel extends HTMLElement {
       rowsBox.replaceChildren(...(rows.length ? rows.map(item => this.itemRow(collection, item))
         : [el('div', {class: 'row-empty'}, all.length ? 'Nothing matches.' : `No ${kind.plural.toLowerCase()} yet.`)]));
     };
-    const input = el('input', {type: 'search', placeholder: `Search ${kind.plural.toLowerCase()}`, 'aria-label': `Search ${kind.plural.toLowerCase()}`,
-      value: this.search, oninput: event => { this.search = event.target.value; draw(); }});
+    const input = textField({type: 'search', value: this.search, placeholder: `Search ${kind.plural.toLowerCase()}`,
+      ariaLabel: `Search ${kind.plural.toLowerCase()}`, onInput: value => { this.search = value; draw(); }});
     this._focusSearch = () => input.focus();
     draw();
-    return el('div', {class: 'card', style: 'overflow:hidden'},
-      el('div', {class: 'search'}, icon('search'), input),
+    return card({class: 'flush list-card'},
+      el('div', {class: 'search'}, input),
       el('div', {class: 'table-head'}, el('span', {}),
         el('span', {}, collection === 'effects' ? hl('Name', HELP.effects) : 'Name'),
         el('span', {}, collection === 'effects' ? 'Effect' : hl('Belongs to', HELP.place)), el('span', {}, 'Colours'), el('span', {})),
@@ -1279,34 +1140,19 @@ class LightSequencerPanel extends HTMLElement {
   // The forms use Home Assistant's own `ha-selector` (the same pickers as automations and
   // blueprints) and, for colour, the wheel from HA's light popup.
   sel(selector, value, onChange, options = {}) {
-    const node = document.createElement('ha-selector');
-    node.hass = this._hass;
-    node.selector = selector;
-    node.value = value;
-    node.required = !!options.required;
-    if (options.label) node.label = options.label;
-    if (options.helper) node.helper = options.helper;
-    if (options.class) node.className = options.class;
-    node.addEventListener('value-changed', event => {
-      event.stopPropagation();
-      node.value = event.detail.value;
-      onChange(event.detail.value);
-    });
-    this._selectors.push(node);
+    const node = kitSel(this._hass, selector, value, onChange,
+      {label: options.label, helper: options.helper, required: options.required, class: options.class});
+    if (node.tagName === 'HA-SELECTOR') this._selectors.push(node); // Needs fresh `hass` as it changes.
     return node;
   }
 
   editorView() {
     const {collection, item} = this.editor;
-    if (!customElements.get('ha-selector')) {
-      return el('div', {class: 'card', style: 'padding:16px'}, 'This Home Assistant version doesn’t offer the form components this editor uses.');
-    }
-    const basics = el('div', {class: 'card editor-card'},
+    const basics = card({class: 'editor-card'},
       el('div', {class: 'fields two', style: 'margin-top:8px'},
         this.sel({text: {}}, item.name, v => {
           item.name = v || '';
-          const t = this.shadowRoot.querySelector('.toolbar .title');
-          if (t) t.textContent = item.name || 'New';
+          this.setTitle(item.name || 'New');
         }, {label: 'Name', required: true}),
         el('div', {class: 'switch-row'}, hl('Only for automations', HELP.system),
           this.sel({boolean: {}}, !!item.system, v => { item.system = !!v; }))),
@@ -1314,8 +1160,8 @@ class LightSequencerPanel extends HTMLElement {
     let main;
     let side;
     if (collection === 'effects') {
-      main = [basics, el('div', {class: 'card editor-card'}, this.lightSequenceForm(item))];
-      side = item.effect === 'native' ? null : el('div', {class: 'card editor-card'}, el('h2', {}, 'Preview'), this.preview(item));
+      main = [basics, card({class: 'editor-card'}, this.lightSequenceForm(item))];
+      side = item.effect === 'native' ? null : card({class: 'editor-card', title: 'Preview'}, this.preview(item));
     } else {
       main = [basics, ...this.partsEditor(item)];
       side = this.planCard(item);
@@ -1333,14 +1179,13 @@ class LightSequencerPanel extends HTMLElement {
     const cards = parts.map((part, i) => {
       const isSequence = 'sequence' in part;
       const move = d => { parts.splice(i + d, 0, ...parts.splice(i, 1)); redraw(); };
-      const kind = el('div', {class: 'modes', role: 'radiogroup', 'aria-label': 'Plays'},
+      const kind = el('div', {class: 'modes', role: 'group', 'aria-label': 'Plays'},
         [['effect', 'An effect', 'light'], ['sequence', 'Another sequence', 'sequence']].map(([value, label, iconName]) =>
-          el('button', {type: 'button', class: 'mode', role: 'radio', 'aria-checked': String((value === 'sequence') === isSequence),
-            onclick: () => {
-              if ((value === 'sequence') === isSequence) return;
-              parts[i] = value === 'sequence' ? {sequence: others[0]?.id || null} : this.blankPart();
-              redraw();
-            }}, icon(iconName), label)));
+          button(label, () => {
+            if ((value === 'sequence') === isSequence) return;
+            parts[i] = value === 'sequence' ? {sequence: others[0]?.id || null} : this.blankPart();
+            redraw();
+          }, {appearance: (value === 'sequence') === isSequence ? 'filled' : 'outlined', size: 'small', icon: iconName})));
       let body;
       if (isSequence) {
         body = el('div', {class: 'fields'}, this.sel({select: {mode: 'dropdown', options: others.map(s => ({value: s.id, label: s.name}))}},
@@ -1365,7 +1210,7 @@ class LightSequencerPanel extends HTMLElement {
             this.sel({entity: {multiple: true, filter: {domain: 'light'}}}, list('lights'), setList('lights'), {label: 'Lights'})),
         ];
       }
-      return el('div', {class: 'card editor-card part'},
+      return card({class: 'editor-card part'},
         el('div', {class: 'step-head'}, el('span', {class: 'step-title'}, `Part ${i + 1}`), el('span', {class: 'spacer'}),
           iconButton('left', 'Move up', () => move(-1), {disabled: i === 0}),
           iconButton('chevron', 'Move down', () => move(1), {disabled: i === parts.length - 1}),
@@ -1375,8 +1220,8 @@ class LightSequencerPanel extends HTMLElement {
     return [
       el('div', {class: 'parts-head'}, el('h2', {}, hl('Parts', HELP.overlap))),
       ...cards,
-      el('button', {type: 'button', class: 'chip add-part', onclick: () => { parts.push(this.blankPart()); redraw(); }},
-        icon('plus'), 'Add part'),
+      el('div', {class: 'add-part'}, button('Add part', () => { parts.push(this.blankPart()); redraw(); },
+        {appearance: 'outlined', icon: 'plus'})),
     ];
   }
 
@@ -1393,13 +1238,13 @@ class LightSequencerPanel extends HTMLElement {
 
   // What plays where: every light this sequence reaches, with its effect and the part that won it.
   planCard(item) {
-    const box = el('div', {class: 'card editor-card plan'});
+    const box = el('div', {});
     const draw = () => {
       const plan = this.planOf({...item, id: item.id || '\0new'});
-      const rows = [...plan].map(([e, v]) => ({light: this.light(e), ...v})).filter(r => r.light);
+      const rows = [...plan].map(([e, v]) => ({lamp: this.light(e), ...v})).filter(r => r.lamp);
       const byRoom = new Map();
       rows.forEach(r => {
-        const room = this.area(r.light.area_id)?.name || 'No room';
+        const room = this.area(r.lamp.area_id)?.name || 'No room';
         if (!byRoom.has(room)) byRoom.set(room, []);
         byRoom.get(room).push(r);
       });
@@ -1410,21 +1255,21 @@ class LightSequencerPanel extends HTMLElement {
           el('div', {class: 'label-small'}, room),
           list.map(r => el('div', {class: 'plan-row'},
             el('span', {class: 'plan-dot', style: `background:${(sampleColors(r.effect)[0] || ['var(--disabled-color)'])[0]}`}),
-            el('span', {class: 'plan-light'}, r.light.name),
+            el('span', {class: 'plan-light'}, r.lamp.name),
             el('span', {class: 'plan-effect'}, r.effect.name, r.offset ? ` +${seconds(r.offset)}` : ''),
-            el('span', {class: 'plan-part', title: `Part ${r.part + 1}`}, String(r.part + 1))))))
+            el('span', {class: 'plan-part', 'aria-label': `Part ${r.part + 1}`}, String(r.part + 1))))))
           : el('div', {class: 'hint'}, 'Choose an effect and where it plays.')].flat());
     };
     this.refreshPlan = draw;
     draw();
-    return box;
+    return card({class: 'editor-card plan'}, box);
   }
 
   lightSequenceForm(item) {
     item.effect = item.effect || 'flow';
     item.params = withDefaults(item.effect, item.params);
     const cards = el('div', {class: 'effects', role: 'radiogroup', 'aria-label': 'Effect'}, EFFECTS.map(([value, name, mdi, about]) =>
-      el('button', {type: 'button', class: 'effect', role: 'radio', 'aria-checked': String(item.effect === value),
+      pressable({class: 'effect', role: 'radio', 'aria-checked': String(item.effect === value),
         onclick: () => {
           if (item.effect === value) return;
           item.effect = value;
@@ -1521,21 +1366,21 @@ class LightSequencerPanel extends HTMLElement {
       const before = i ? css(stepRgb(steps[i - 1])) : (item.loop ? css(stepRgb(steps[steps.length - 1])) : FADE_IN);
       const fade = time ? Math.round(((Number(s.transition) || 0) / time) * 100) : 0;
       const color = css(stepRgb(s));
-      return el('button', {type: 'button', class: i === this.editor.point ? 'on' : '',
+      return pressable({class: i === this.editor.point ? 'on' : '',
         style: `flex:${Math.max(0.15, time)} 1 0;background:linear-gradient(90deg,${before} 0%,${color} ${fade}%,${color} 100%)`,
-        title: `${i + 1}. ${describeColor(s)}`, 'aria-label': `Colour ${i + 1}: ${describeColor(s)}`, onclick: () => select(i)});
+        'aria-label': `Colour ${i + 1}: ${describeColor(s)}`, onclick: () => select(i)});
     }));
   }
 
   drawBoard(item, box, select) {
     const steps = item.steps;
     box.replaceChildren(
-      ...steps.map((s, i) => el('button', {type: 'button', class: 'pt', 'aria-pressed': String(i === this.editor.point),
+      ...steps.map((s, i) => pressable({class: 'pt', 'aria-pressed': String(i === this.editor.point),
         onclick: () => select(i)},
       el('span', {class: 'pt-color', style: `background:${css(stepRgb(s))}`}, el('span', {class: 'pt-num'}, String(i + 1))),
       el('span', {class: 'pt-name'}, describeColor(s)),
       el('span', {class: 'pt-time'}, `fade ${seconds(Number(s.transition) || 0)} · stay ${seconds(Number(s.hold) || 0)}`))),
-      steps.length < 100 ? el('button', {type: 'button', class: 'pt add', onclick: () => {
+      steps.length < 100 ? pressable({class: 'pt add', onclick: () => {
         const last = steps[steps.length - 1];
         // A different colour from the last one, so the new card stands out: the next hue, or another white.
         const next = last.mode === 'color_temp' ? {mode: 'color_temp', kelvin: last.kelvin >= 4000 ? 2700 : 5000}
@@ -1602,12 +1447,12 @@ class LightSequencerPanel extends HTMLElement {
       };
       const chosen = value => target.mode === value.mode && (value.hs
         ? target.hs && target.hs[0] === value.hs[0] && target.hs[1] === value.hs[1] : target.kelvin === value.kelvin);
-      const quick = (name, value, text) => el('button', {type: 'button', class: `${text ? 'white' : 'preset'}${chosen(value) ? ' on' : ''}`,
-        title: name, 'aria-label': name, style: text ? '' : `background:${pureColor(value)}`, onclick: () => pick(value)},
+      const quick = (name, value, text) => pressable({class: `${text ? 'white' : 'preset'}${chosen(value) ? ' on' : ''}`,
+        'aria-label': name, style: text ? '' : `background:${pureColor(value)}`, onclick: () => pick(value)},
       text ? [el('span', {class: 'dot', style: `background:${pureColor(value)}`}), text] : []);
-      const tabs = el('div', {class: 'modes', role: 'radiogroup', 'aria-label': 'Colour or white'},
-        modes.map(([value, label, iconName]) => el('button', {type: 'button', class: 'mode', role: 'radio',
-          'aria-checked': String(target.mode === value), onclick: () => setMode(value)}, icon(iconName), label)));
+      const tabs = el('div', {class: 'modes', role: 'group', 'aria-label': 'Colour or white'},
+        modes.map(([value, label, iconName]) => button(label, () => setMode(value),
+          {appearance: target.mode === value ? 'filled' : 'outlined', size: 'small', icon: iconName})));
       const quicks = el('div', {class: 'quick'},
         el('div', {class: 'label-small'}, 'Quick picks'),
         el('div', {class: 'quick-row', role: 'group', 'aria-label': 'Colours'},
@@ -1639,8 +1484,8 @@ class LightSequencerPanel extends HTMLElement {
       }) : null;
       box.replaceChildren(
         modes.length > 1 ? tabs : null,
-        el('div', {class: `step-body${wheel ? ' with-color' : ''}`}, wheel,
-          el('div', {class: 'controls'}, now, ...controls)));
+        el('div', {class: 'step-body'},
+          el('div', {class: 'controls'}, wheel ? el('div', {class: 'color-row'}, wheel, now) : now, ...controls)));
     };
     draw();
     return box;
@@ -1737,23 +1582,23 @@ class LightSequencerPanel extends HTMLElement {
     const draw = () => {
       if (editor.swatch === undefined || editor.swatch >= colors.length) editor.swatch = 0;
       const current = colors[editor.swatch];
-      const chips = colors.map((c, i) => el('button', {type: 'button', class: `chip-color${i === editor.swatch ? ' on' : ''}`,
-        style: `background:${pureColor(c)}`, title: describeColor(c), 'aria-label': `Colour ${i + 1}: ${describeColor(c)}`,
+      const chips = colors.map((c, i) => pressable({class: `chip-color${i === editor.swatch ? ' on' : ''}`,
+        style: `background:${pureColor(c)}`, 'aria-label': `Colour ${i + 1}: ${describeColor(c)}`,
         onclick: () => { editor.swatch = i; draw(); }}));
       box.replaceChildren(
         el('div', {class: 'palette'}, chips,
-          colors.length < 12 ? el('button', {type: 'button', class: 'act', onclick: () => {
+          colors.length < 12 ? button('Add', () => {
             colors.push({mode: 'hs', hs: [Math.round(Math.random() * 360), 100]});
             editor.swatch = colors.length - 1;
             draw();
             this.changed();
-          }}, icon('plus'), 'Add') : null,
-          colors.length > least ? el('button', {type: 'button', class: 'act danger', onclick: () => {
+          }, {appearance: 'plain', size: 'small', icon: 'plus'}) : null,
+          colors.length > least ? button('Remove this one', () => {
             colors.splice(editor.swatch, 1);
             editor.swatch = 0;
             draw();
             this.changed();
-          }}, icon('delete'), 'Remove this one') : null),
+          }, {appearance: 'plain', variant: 'danger', size: 'small', icon: 'delete'}) : null),
         el('div', {class: 'label-small'}, `Colour ${editor.swatch + 1} of ${colors.length}`),
         this.colorChooser(current, () => {
           chips[editor.swatch].style.background = pureColor(current);
@@ -1789,31 +1634,10 @@ class LightSequencerPanel extends HTMLElement {
     ];
   }
 
-  // HA's colour wheel (or its RGB picker while the wheel loads) for a step's hue and saturation.
+  // A step's hue and saturation, with the kit's themed colour picker (never the OS picker).
   colorPicker(step, refresh) {
-    const box = el('div', {class: 'color'});
-    const fill = () => {
-      let picker;
-      if (customElements.get(WHEEL)) {
-        const wheel = document.createElement(WHEEL);
-        wheel.value = [step.hs[0], step.hs[1] / 100];
-        wheel.renderSize = 440;
-        wheel.addEventListener('value-changed', event => {
-          event.stopPropagation();
-          const [h, s] = event.detail.value;
-          step.hs = [Math.round(h), Math.round(s * 100)];
-          refresh();
-        });
-        picker = wheel;
-      } else {
-        picker = this.sel({color_rgb: {}}, hsToRgb(step.hs), v => { if (v) { step.hs = rgbToHs(v); refresh(); } },
-          {label: 'Color'});
-      }
-      box.replaceChildren(picker);
-    };
-    fill();
-    if (!customElements.get(WHEEL)) this._wheelWaiters.push(fill);
-    return box;
+    return el('div', {class: 'color'}, colorField({value: hsToRgb(step.hs), label: 'Colour',
+      onChange: rgb => { if (rgb) { step.hs = rgbToHs(rgb); refresh(); } }}));
   }
 
   // ---- render ----------------------------------------------------------------------------
@@ -1824,7 +1648,6 @@ class LightSequencerPanel extends HTMLElement {
     hideTip();
     root.innerHTML = '';
     this._selectors = [];
-    this._wheelWaiters = [];
     this._lamps = [];
     this._strip = null;
     this._onStep = null;
@@ -1832,15 +1655,15 @@ class LightSequencerPanel extends HTMLElement {
     this.refreshPlan = () => {};
     root.append(el('style', {}, CSS + SHELL_CSS));
     if (!this.data) {
-      root.append(this.mainToolbar(), el('div', {class: 'content'}, el('div', {class: 'wrap'},
-        this.error ? el('div', {class: 'card', style: 'padding:16px'}, el('div', {class: 'error', role: 'alert'}, this.error))
-          : el('div', {class: 'hint', style: 'padding:16px'}, 'Loading…'))));
+      root.append(this.frame(el('div', {class: 'content'}, el('div', {class: 'wrap'},
+        this.error ? card({}, el('div', {class: 'error', role: 'alert'}, this.error))
+          : el('div', {class: 'hint', style: 'padding:16px'}, 'Loading…')))));
       return;
     }
-    const page = (...nodes) => el('div', {class: 'content'}, el('div', {class: 'wrap'}, ...nodes));
+    const page_ = (...nodes) => el('div', {class: 'content'}, el('div', {class: 'wrap'}, ...nodes));
     if (this.outdated) {
-      root.append(this.mainToolbar(), page(this.notice('Light Sequencer was updated',
-        'This page still runs the previous version. Reload it to use the new one.')));
+      root.append(this.frame(page_(this.notice('Light Sequencer was updated',
+        'This page still runs the previous version. Reload it to use the new one.'))));
       return;
     }
     if (!(this.tab in {play: 1, ...KINDS})) this.tab = 'play'; // A tab this version doesn't have.
@@ -1848,26 +1671,24 @@ class LightSequencerPanel extends HTMLElement {
     const parts = [];
     try {
       if (this.editor) {
-        parts.push(this.editorToolbar(), el('div', {class: 'content'}, this.editorView()),
-          el('button', {class: 'fab', type: 'button', onclick: () => this.save()}, icon('save'), 'Save'));
+        parts.push(this.frame(el('div', {class: 'content'}, this.editorView())),
+          el('div', {class: 'fab'}, button('Save', () => this.save(), {icon: 'save'})));
       } else {
         const view = this.tab === 'play' ? this.playView() : this.listView(this.tab);
-        parts.push(this.mainToolbar(), el('div', {class: 'content'}, el('div', {class: `wrap${this.tab === 'play' ? ' wide' : ''}`}, view)));
+        parts.push(this.frame(el('div', {class: 'content'}, el('div', {class: `wrap${this.tab === 'play' ? ' wide' : ''}`}, view))));
         if (this.canEdit) {
-          const [label, onclick] = this.tab === 'play' ? ['Add', () => this.addDialog()]
+          const [label, onclick] = this.tab === 'play' ? ['Add sequence', () => this.addNew()]
             : [`Add ${KINDS[this.tab].name.toLowerCase()}`, () => (this.tab === 'sequences' && !this.list('effects').length
               ? this.toast('Add an effect first.') : this.newItem(this.tab))];
-          parts.push(el('button', {class: 'fab', type: 'button', onclick}, icon('plus'), label));
+          parts.push(el('div', {class: 'fab'}, button(label, onclick, {icon: 'plus'})));
         }
       }
-      if (this.dialog) parts.push(this.dialogView());
     } catch (err) {
       console.error('Light Sequencer: couldn’t draw the page', err);
       this.editor = null;
-      this.dialog = null;
       this._selectors = [];
-      root.append(this.mainToolbar(), page(this.notice('Something went wrong',
-        'This page couldn’t be shown. Reload to try again.')));
+      root.append(this.frame(page_(this.notice('Something went wrong',
+        'This page couldn’t be shown. Reload to try again.'))));
       return;
     }
     root.append(...parts);

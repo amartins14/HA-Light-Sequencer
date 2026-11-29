@@ -6,7 +6,7 @@ start:
       selector:
         text:
     entity_id:
-      example: "light.living_room"
+      example: "light.my_living_room"
       selector:
         entity:
           domain: light

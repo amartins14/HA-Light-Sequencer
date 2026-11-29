@@ -5,7 +5,7 @@ COMMANDS = []  # (entity_id, service, kwargs, user_id)
 
 
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    async_add_entities([FakeLight(name) for name in ("Sofa", "Tv", "Bed")])
+    async_add_entities([FakeLight(name) for name in ("My sofa", "My tv", "My bed")])
 
 
 class FakeLight(LightEntity):
@@ -16,7 +16,7 @@ class FakeLight(LightEntity):
 
     def __init__(self, name):
         self._attr_name = name
-        self._attr_unique_id = f"fake_{name.lower()}"
+        self._attr_unique_id = f"fake_{name.lower().replace(' ', '_')}"
         self._attr_is_on = False
         self._attr_brightness = 128
         self._attr_color_mode = ColorMode.COLOR_TEMP

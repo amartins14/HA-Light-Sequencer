@@ -8,14 +8,14 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.7.2-18BCF2?style=for-the-badge" alt="Version 0.7.2">
+  <img src="https://img.shields.io/badge/version-0.8.0-18BCF2?style=for-the-badge" alt="Version 0.8.0">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=amartins14&repository=HA-Light-Sequencer&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open this repository in the Home Assistant Marketplace"></a>
-  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=light_sequencer"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add the Light Sequencer integration"></a>
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=amartins14&repository=HA-Light-Sequencer&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open this repository in the Home Assistant Marketplace"></a> <!-- scan:allow: public Home Assistant badge -->
+  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=light_sequencer"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add the Light Sequencer integration"></a> <!-- scan:allow: public Home Assistant badge -->
 </p>
 
 Light effects and sequences for Home Assistant, from one lamp to the whole house. Home Assistant plays them itself. You build them in a **Sequences** sidebar panel and start them from it or from each light's own popup.
@@ -30,7 +30,7 @@ There are two things to build:
 
 Where two parts cover the same light, the more specific choice wins: a light beats its room, a room beats its floor, and a floor beats the whole house. On a tie, the later part wins.
 
-> Status: early (0.7). Every colour setting takes a colour (Home Assistant's colour wheel) or a white (its colour temperature slider), with quick picks of both. Each light sequence shows a live preview while you edit it.
+> Status: early (0.8). The panel and the light popup are built from Home Assistant's own elements through the shared ha-panel-kit, so your theme applies to them. Every colour setting takes a colour or a white, with quick picks of both. Each effect shows a live preview while you edit it.
 
 ## Install
 
@@ -116,7 +116,7 @@ The section extends Home Assistant's own popup. It hooks the `more-info-light` e
   action: light_sequencer.start
   data:
     sequence_id: Doorbell flash
-    entity_id: light.hallway
+    entity_id: light.my_hallway
   ```
 - `light_sequencer.stop`: `run_id`, `sequence_id` (ID or name) or `entity_id` (stops only those lights). With nothing given, it stops everything.
 - **Select entities** (`select.<target>_sequence`): one for the house, plus one for every floor, room and light that has sequences belonging to it. System sequences are left out. The state is the sequence playing there, or *Off*. Choosing an option starts it, and *Off* stops it. Attributes: `level`, `target`, `run_id`, `lights`.
@@ -131,6 +131,8 @@ The section extends Home Assistant's own popup. It hooks the `more-info-light` e
 - Running sequences aren't resumed after a restart. Reloading or removing the integration stops them and restores the lights.
 
 ## Development
+
+The frontend uses a vendored copy of ha-panel-kit, with its licence, in `custom_components/light_sequencer/frontend/ha-panel-kit-<version>/`. The panel creates no Home Assistant elements or native controls itself; it calls the kit. Update it with the kit's `scripts/vendor.mjs custom_components/light_sequencer/frontend`, and check a change with its `scripts/scan-public.mjs`.
 
 ```
 docker run --rm -v "$PWD:/work" -w /work --entrypoint sh ghcr.io/home-assistant/home-assistant:2026.10.1 \
