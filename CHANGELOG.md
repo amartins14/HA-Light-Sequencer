@@ -2,10 +2,16 @@
 
 ## 0.8.1 (unreleased)
 
-Better on phones.
+Better on phones, and colours are picked the way Home Assistant does it for a light.
 
-- **A colour is a swatch with its name.** Tap it to open the colour wheel, and tap *Done* to close it. The editor is about a third shorter.
-- **Phone layout:** settings and the colour panel no longer sit in boxes inside boxes, so they use the full width. The effect types are a compact 4-across grid. The preview and the first card are smaller.
+- **Colours open Home Assistant's own colour popup**, the one a colour light shows: the colour wheel or the white-temperature slider, with *Cancel* and *Done*. On a phone it opens as a bottom sheet. A colour shows as a swatch with its name, with quick picks of colours and whites below it.
+- **Flow steps** choose *Colour* (colour or white, in the popup), *Brightness* or *Off*.
+- **Phone layout:**
+  - Settings and the colour panel no longer sit in boxes inside boxes, so they use the full width.
+  - The effect types are a compact grid, four across.
+  - The preview and the first card are smaller.
+  - The effect editor is about a third shorter.
+- Uses ha-panel-kit 0.5.4.
 
 ## 0.8.0 (2026-11-29)
 

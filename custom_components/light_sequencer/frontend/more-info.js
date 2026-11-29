@@ -7,7 +7,7 @@
 // public `updated` lifecycle and appends one element to its shadow root. If HA renames that
 // element, changes how it renders, or the server doesn't answer, it adds nothing and logs once.
 // Its buttons are HA's own, through the shared ha-panel-kit.
-import {adopt, kitCss, el, button, iconButton} from './ha-panel-kit-0.5.3/index.js';
+import {adopt, kitCss, el, button, iconButton} from './ha-panel-kit-0.5.4/index.js';
 
 const TAG = 'more-info-light';
 const SECTION = 'light-sequencer-section';

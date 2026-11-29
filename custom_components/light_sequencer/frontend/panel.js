@@ -9,8 +9,8 @@
 // The page is built once per tab or editor and refreshed in place, so scrolling stays put.
 import {
   adopt, kitCss, loadHa, page, card, button as kitButton, iconButton as kitIconButton, icon as kitIcon,
-  textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorWheel, tabs as kitTabs, fab,
-} from './ha-panel-kit-0.5.3/index.js';
+  textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorDialog, tabs as kitTabs, fab,
+} from './ha-panel-kit-0.5.4/index.js';
 
 // The version this file belongs to, from its own URL (panel.js?v=0.7.2). Compared with the
 // server's, so a page still running an older panel asks for a reload.
@@ -1418,7 +1418,7 @@ class LightSequencerPanel extends HTMLElement {
           : {mode: 'hs', hs: [((last.mode === 'hs' ? last.hs[0] : 0) + 60) % 360, 100]};
         steps.push({...next, brightness: last.brightness || 100, transition: last.transition ?? 1, hold: last.hold ?? 1});
         select(steps.length - 1);
-      }}, icon('plus'), 'Add colour') : null);
+      }}, icon('plus'), 'Add colour') : '');
   }
 
   pointEditor(item, redraw, select) {
@@ -1457,47 +1457,55 @@ class LightSequencerPanel extends HTMLElement {
 
   // Colour, white, brightness only or off for `target` (a step or a colour setting), with quick
   // picks of both colours and whites. It redraws itself; `refresh` is called after every change.
+  // A colour (or white) for `target`: a swatch with its name that opens Home Assistant's own
+  // light colour popup (through the kit), quick picks of colours and whites, and brightness.
+  // With `modes` beyond colour and white (a Flow step), also "brightness only" and "off".
   colorChooser(target, refresh, modes) {
     const box = el('div', {class: 'chooser'});
+    const isColor = () => target.mode === 'hs' || target.mode === 'color_temp';
     const draw = () => {
+      const changed = () => { refresh(); draw(); };
       const setMode = value => {
-        target.mode = value;
-        if (value === 'hs' && !target.hs) target.hs = [30, 100];
-        if (value === 'color_temp' && !target.kelvin) target.kelvin = 2700;
-        if (value !== 'off' && 'brightness' in target && !target.brightness) target.brightness = 100;
-        refresh();
-        draw();
+        if (value === 'color') {
+          if (!isColor()) target.mode = target.kelvin && !target.hs ? 'color_temp' : 'hs';
+        } else {
+          target.mode = value;
+        }
+        if (target.mode === 'hs' && !target.hs) target.hs = [30, 100];
+        if (target.mode === 'color_temp' && !target.kelvin) target.kelvin = 2700;
+        if (target.mode !== 'off' && 'brightness' in target && !target.brightness) target.brightness = 100;
+        changed();
       };
       const pick = value => {
         target.mode = value.mode;
         if (value.hs) target.hs = value.hs.slice();
         if (value.kelvin) target.kelvin = value.kelvin;
         if ('brightness' in target && !target.brightness) target.brightness = 100;
-        refresh();
-        draw();
+        changed();
       };
       const chosen = value => target.mode === value.mode && (value.hs
         ? target.hs && target.hs[0] === value.hs[0] && target.hs[1] === value.hs[1] : target.kelvin === value.kelvin);
       const quick = (name, value, text) => pressable({class: `${text ? 'white' : 'preset'}${chosen(value) ? ' on' : ''}`,
         'aria-label': name, style: text ? '' : `background:${pureColor(value)}`, onclick: () => pick(value)},
       text ? [el('span', {class: 'dot', style: `background:${pureColor(value)}`}), text] : []);
-      const tabs = el('div', {class: 'modes', role: 'group', 'aria-label': 'Colour or white'},
-        modes.map(([value, label, iconName]) => button(label, () => setMode(value),
-          {appearance: target.mode === value ? 'filled' : 'outlined', size: 'small', icon: iconName})));
-      const quicks = el('div', {class: 'quick'},
-        el('div', {class: 'label-small'}, 'Quick picks'),
-        el('div', {class: 'quick-row', role: 'group', 'aria-label': 'Colours'},
-          PRESETS.map(([name, h, s]) => quick(name, {mode: 'hs', hs: [h, s]}))),
-        el('div', {class: 'quick-row', role: 'group', 'aria-label': 'Whites'},
-          WHITES.map(([name, k]) => quick(`${name} white · ${k} K`, {mode: 'color_temp', kelvin: k}, name))));
+      // Colour and white live in HA's popup; a Flow step also offers brightness only and off.
+      const kinds = modes.some(([value]) => value === 'off' || value === 'brightness')
+        ? [['color', 'Colour', 'palette'], ...modes.filter(([value]) => value === 'brightness' || value === 'off')] : [];
+      const tabs = kinds.length ? el('div', {class: 'modes', role: 'group', 'aria-label': 'What the light does'},
+        kinds.map(([value, label, iconName]) => button(label, () => setMode(value),
+          {appearance: (value === 'color' ? isColor() : target.mode === value) ? 'filled' : 'outlined', size: 'small', icon: iconName})))
+        : null;
       const controls = [];
-      if (target.mode === 'hs' || target.mode === 'color_temp') controls.push(quicks);
-      if (target.mode === 'color_temp') {
-        const label = () => `White · ${target.kelvin} K (lower is warmer)`;
-        const temp = this.sel({color_temp: {unit: 'kelvin', min: Math.min(2000, target.kelvin), max: Math.max(6500, target.kelvin)}},
-          target.kelvin, v => { target.kelvin = Math.round(Number(v) || 2700); temp.label = label(); now.lastChild.textContent = describeColor(target); refresh(); },
-          {label: label()});
-        controls.push(temp);
+      if (isColor()) {
+        const now = pressable({class: 'now pick', 'aria-label': `Change colour: ${describeColor(target)}`, onclick: () => this.openColor(now, target, changed)},
+          el('span', {class: 'swatch', style: `background:${pureColor(target)}`}), el('span', {}, describeColor(target)),
+          el('span', {class: 'pick-hint'}, 'Change'));
+        controls.push(now, el('div', {class: 'quick'},
+          el('div', {class: 'label-small'}, 'Quick picks'),
+          el('div', {class: 'quick-row', role: 'group', 'aria-label': 'Colours'},
+            PRESETS.map(([name, h, s]) => quick(name, {mode: 'hs', hs: [h, s]}))),
+          el('div', {class: 'quick-row', role: 'group', 'aria-label': 'Whites'},
+            WHITES.map(([name, k]) => quick(`${name} white · ${k} K`, {mode: 'color_temp', kelvin: k}, name)))));
       }
       if ('brightness' in target && target.mode !== 'off') {
         controls.push(this.sel({number: {min: 1, max: 100, step: 1, mode: 'slider', unit_of_measurement: '%'}},
@@ -1505,27 +1513,28 @@ class LightSequencerPanel extends HTMLElement {
       }
       if (target.mode === 'off') controls.push(el('div', {class: 'note'}, 'The light turns off (fading out over the fade time).'));
       if (target.mode === 'brightness') controls.unshift(el('div', {class: 'note'}, 'Keeps the light’s colour and changes only its brightness.'));
-      const swatch = el('span', {class: 'swatch', style: `background:${pureColor(target)}`});
-      // A colour is a swatch with its name; the wheel opens from it, so the editor stays short.
-      const open = target.mode === 'hs' && this._wheelOpen === target;
-      const now = target.mode === 'hs'
-        ? pressable({class: 'now pick', 'aria-expanded': String(open), 'aria-label': `Change colour: ${describeColor(target)}`,
-          onclick: () => { this._wheelOpen = open ? null : target; draw(); }},
-        swatch, el('span', {}, describeColor(target)), el('span', {class: 'pick-hint'}, open ? 'Done' : 'Change'))
-        : el('div', {class: 'now'}, swatch, el('span', {}, describeColor(target)));
-      const wheel = open ? this.colorPicker(target, () => {
-        swatch.style.background = pureColor(target);
-        now.children[1].textContent = describeColor(target);
-        box.querySelectorAll('.preset.on').forEach(b => b.classList.remove('on'));
-        refresh();
-      }) : null;
-      box.replaceChildren(
-        modes.length > 1 ? tabs : null,
-        el('div', {class: 'step-body'},
-          el('div', {class: 'controls'}, now, wheel, ...controls)));
+      box.replaceChildren(...[tabs, el('div', {class: 'step-body'}, el('div', {class: 'controls'}, controls))].filter(Boolean));
     };
     draw();
     return box;
+  }
+
+  // HA's own light colour popup (wheel and white dial), through the kit. Nothing redraws under it.
+  async openColor(anchor, target, changed) {
+    this.dialog = true;
+    let result;
+    try {
+      result = await colorDialog(anchor, {mode: target.mode === 'color_temp' ? 'color_temp' : 'hs',
+        hs: [(target.hs || [30, 100])[0], (target.hs || [30, 100])[1] / 100], kelvin: target.kelvin || 2700,
+        minKelvin: 2000, maxKelvin: 6500, title: 'Colour'});
+    } finally {
+      this.dialog = false;
+    }
+    if (!result) return;
+    target.mode = result.mode;
+    if (result.mode === 'hs') target.hs = [Math.round(result.hs[0]), Math.round(result.hs[1] * 100)];
+    else target.kelvin = Math.round(result.kelvin);
+    changed();
   }
 
   // ---- the generated effects --------------------------------------------------------------
@@ -1669,12 +1678,6 @@ class LightSequencerPanel extends HTMLElement {
           {value: 'restore', label: 'Put the lights back'}]}}, item.on_finish === 'restore' ? 'restore' : 'keep',
         v => { item.on_finish = v || 'keep'; }, {label: 'When it ends', required: true}) : null),
     ];
-  }
-
-  // A step's hue and saturation on HA's own colour wheel, through the kit.
-  colorPicker(step, refresh) {
-    return el('div', {class: 'color'}, colorWheel({hs: [step.hs[0], step.hs[1] / 100], label: 'Colour',
-      onChange: hs => { step.hs = [Math.round(hs[0]), Math.round(hs[1] * 100)]; refresh(); }}));
   }
 
   // ---- render ----------------------------------------------------------------------------
