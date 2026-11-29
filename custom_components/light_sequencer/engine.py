@@ -108,6 +108,15 @@ class Engine:
             task.cancel()
         return task
 
+    def release(self, entity_id):
+        """Someone else changed this light: let it go and keep what they set (no restore)."""
+        if self._detach(entity_id) is None:
+            return False
+        self.snapshots.pop(entity_id, None)
+        self._prune()
+        self._on_change()
+        return True
+
     def _prune(self):
         for run_id in [r.run_id for r in self.runs.values() if not r.tasks]:
             del self.runs[run_id]

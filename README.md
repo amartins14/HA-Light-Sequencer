@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.5.0-18BCF2?style=for-the-badge" alt="Version 0.5.0">
+  <img src="https://img.shields.io/badge/version-0.6.0-18BCF2?style=for-the-badge" alt="Version 0.6.0">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -28,7 +28,7 @@ Light effects and sequences for Home Assistant at five nested levels: **light**,
 
 Where two parts of one sequence cover the same light, the more specific choice wins: a light's own choice beats its group's, and a room's beats its room group's.
 
-> Status: early (0.5). Every colour setting takes a colour (Home Assistant's colour wheel) or a white (its colour temperature slider), with quick picks of both. Each light sequence shows a live preview while you edit it.
+> Status: early (0.6). Every colour setting takes a colour (Home Assistant's colour wheel) or a white (its colour temperature slider), with quick picks of both. Each light sequence shows a live preview while you edit it.
 
 ## Install
 
@@ -42,17 +42,23 @@ Requires Home Assistant **2026.10** or newer.
 
 ### The Sequences panel
 
-The left side is a tree: **Light sequences** (all of them), then **House** → room groups and floors → rooms → light groups → lights. Pick a node to see its sequences, play or stop them, edit them, or create new ones.
+It is laid out like Home Assistant's own settings pages, in three tabs:
+
+- **Play:** a card for each room, grouped by floor, with its sequences as buttons. Press one to play it and again to stop it. The room's lights are listed with their current colour; pick one to open its controls. Whole-house and room-group sequences sit at the top, floor sequences next to each floor. *Stop all* stops everything.
+- **Sequences:** every sequence in one searchable list, with filters by what it plays on. Pick a row to edit it; ▶ plays it.
+- **Groups:** light groups and room groups. Home Assistant floors work as room groups without setting anything up.
+
+*Add sequence* asks what it should light: *Lights*, *A light group*, *A room*, *Several rooms or a floor* or *The whole house*. Each opens a full-page editor with *Save*, and *Play*, *Duplicate* and *Delete* at the top.
 
 Every user has the panel in the sidebar; an admin can hide it per user (*Settings → People*, or a page-access tool such as Access Manager). Only admins create, edit and delete. Other users see only the rooms, groups, lights and sequences that cover lights they can read, without system sequences, and can play and stop them.
 
-A typical build, bottom-up:
-1. **Light sequences:** create one and pick its [effect](#effects), for example a colour loop or your own colours one after another. Pair it with lights to offer it only there, or leave it unpaired to offer it on every light.
-2. **A room → New light group:** add the members. Their order is the chase order.
-3. **The group → New sequence:** pick the light sequence, then *in sync* or *staggered* with an offset.
-4. **The room → New sequence:** choose a sequence for each group and light.
-5. **A floor, or House → New room group → New sequence:** choose a room sequence per room.
-6. **House → New sequence:** choose sequences for room groups and rooms.
+Bigger sequences are built from smaller ones:
+1. **Lights:** pick an [effect](#effects), for example a colour loop or your own colours one after another. *Plays on* sets its lights; leave it empty to offer it on every light, from the light's popup.
+2. **Groups tab → Add group → Light group:** add the members. Their order is the chase order.
+3. **A light group:** pick the group and a *Lights* sequence, then *in sync* or *one after another*.
+4. **A room:** choose a sequence for each light and group in it.
+5. **Several rooms or a floor:** choose a room sequence per room.
+6. **The whole house:** choose sequences for floors, room groups and rooms.
 
 An item that another sequence still uses can't be deleted. The panel names what uses it.
 
@@ -103,6 +109,7 @@ The section extends Home Assistant's own popup. It hooks the `more-info-light` e
 - Each light runs as its own asyncio task inside Home Assistant, so a closed browser doesn't matter.
 - **Snapshots:** before a sequence first takes a light, its state is saved the way `scene.create` does it. **Stop** puts it back with Home Assistant's own scene restore (`async_reproduce_state`). A play-once sequence that ends keeps its last step, unless you set it to *restore the lights*.
 - **Conflicts:** starting a sequence takes its lights over from anything already playing on them. The other sequence keeps its remaining lights and ends when it has none. For example, the house can keep playing while one lamp gets its own sequence. A takeover keeps the original snapshot, so stopping always returns a light to how it was before any sequence touched it.
+- **Changing a light by hand:** when a person (from a dashboard, the app or a voice assistant), an automation or a script changes a light a sequence is playing on, or the light is switched off at the device, the sequence lets go of that light and leaves it as it was set. The rest of the sequence keeps playing. Plain state reports from the light don't count.
 - **Permissions:** every light command runs under the context of the user who started the sequence, and every restore under the user who stopped it. Home Assistant's entity permissions, the logbook, and other integrations that limit service calls all see that user.
 - Running sequences aren't resumed after a restart. Reloading or removing the integration stops them and restores the lights.
 

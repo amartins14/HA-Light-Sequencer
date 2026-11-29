@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 (2026-11-29)
+
+A new Sequences panel, laid out like Home Assistant's own settings pages.
+
+- **Play tab:** a card per room, grouped by floor, with its sequences as play/stop buttons and its lights with their current colour (pick one for its controls). Whole-house, room-group and floor sequences sit alongside. *Stop all* in the toolbar.
+- **Sequences tab:** every sequence in one searchable, filterable list instead of a tree.
+- **Groups tab:** light groups and room groups.
+- **Add sequence** asks what it should light, then opens a full-page editor with *Save* and *Play*, *Duplicate* and *Delete*. The editor asks before leaving with unsaved changes.
+- **Changing a light by hand stops its sequence on that light:** a person, an automation or a script changing it, or switching it off at the device, takes it back. The light stays as set; the sequence carries on elsewhere.
+
 ## 0.5.0 (2026-11-28)
 
 The Sequences panel for everyone.

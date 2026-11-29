@@ -2,7 +2,7 @@
 import logging
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Context, callback
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
@@ -53,7 +53,7 @@ def topology(hass):
                 area_id = device.area_id
         light_areas[state.entity_id] = area_id
         names[state.entity_id] = state.name
-    areas = {a.id: {"name": a.name, "floor_id": a.floor_id} for a in ar.async_get(hass).async_list_areas()}
+    areas = {a.id: {"name": a.name, "floor_id": a.floor_id, "icon": a.icon} for a in ar.async_get(hass).async_list_areas()}
     floors = {f.floor_id: {"name": f.name, "level": f.level} for f in fr.async_get(hass).async_list_floors()}
     return Topology(light_areas=light_areas, areas=areas, floors=floors, names=names)
 
@@ -85,6 +85,30 @@ class Manager:
                 listener()
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("Light Sequencer listener failed")
+
+    # ---- manual changes ------------------------------------------------------------------
+    @callback
+    def state_changed(self, event):
+        """A light a sequence is playing on was changed by someone else: the sequence lets go of
+        it and leaves it as they set it. Counts as someone else: a person (from a dashboard, the
+        app or a voice assistant), an automation or script, or the light being switched off at
+        the device. Plain state reports from the light itself don't count."""
+        entity_id = event.data.get("entity_id")
+        engine = self.engine
+        run = engine.runs.get(engine.owner.get(entity_id))
+        if run is None:
+            return
+        context, mine = event.context, run.context
+        if context.id == mine.id or context.parent_id == mine.id:
+            return
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if new is None or new.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return
+        by_someone = context.user_id is not None or context.parent_id is not None
+        switched_off = old is not None and old.state == STATE_ON and new.state == STATE_OFF
+        if by_someone or switched_off:
+            _LOGGER.debug("Light Sequencer: %s changed by hand; %s lets go of it", entity_id, run.name)
+            engine.release(entity_id)
 
     # ---- editing -------------------------------------------------------------------------
     async def save(self, collection, item):

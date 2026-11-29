@@ -262,6 +262,28 @@ async def check(hass):
                                                                "option": "Off"}, blocking=True)
     assert light(hass, "light.bed") == before["light.bed"]
 
+    # Changing a playing light by hand takes it back: the sequence lets go and leaves it as set.
+    night_run = (await ws(hass, admin, "start", sequence_id=night["id"]))["run_id"]
+    await asyncio.sleep(HOLD / 2)
+    state = hass.states.get("light.bed")
+    hass.states.async_set("light.bed", "on", dict(state.attributes), context=Context())  # a plain report
+    await hass.async_block_till_done()
+    assert night_run in [r["run_id"] for r in (await ws(hass, admin, "state"))["runs"]], "a report isn't a change"
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.bed", "brightness": 10,
+                                                        "color_temp_kelvin": 2500}, blocking=True,
+                                   context=Context(user_id=admin.id))
+    await hass.async_block_till_done()
+    assert night_run not in [r["run_id"] for r in (await ws(hass, admin, "state"))["runs"]]
+    await asyncio.sleep(HOLD * 2)
+    assert light(hass, "light.bed")[:3] == ("on", 10, 2500), "kept as set, not restored or played on"
+    await hass.services.async_call("light", "turn_off", {"entity_id": "light.bed"}, blocking=True)
+    night_run = (await ws(hass, admin, "start", sequence_id=night["id"]))["run_id"]
+    await asyncio.sleep(HOLD / 2)
+    hass.states.async_set("light.bed", "off", {}, context=Context())  # switched off at the device
+    await hass.async_block_till_done()
+    assert night_run not in [r["run_id"] for r in (await ws(hass, admin, "state"))["runs"]]
+    await hass.services.async_call("light", "turn_off", {"entity_id": "light.bed"}, blocking=True)
+
     # In-use items can't be deleted; deleting the last room sequence removes its entity.
     assert "Evening" in (await ws(hass, admin, "delete", collection="room_sequences", item_id=party["id"]))["message"]
     assert (await ws(hass, admin, "delete", collection="house_sequences", item_id=house["id"])) == {}

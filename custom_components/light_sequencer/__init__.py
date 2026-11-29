@@ -11,7 +11,7 @@ from pathlib import Path
 import voluptuous as vol
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.const import Platform
+from homeassistant.const import EVENT_STATE_CHANGED, Platform
 from homeassistant.core import ServiceCall, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, config_validation as cv, device_registry as dr
@@ -62,6 +62,9 @@ async def async_setup_entry(hass, entry):
     @callback
     def registry_changed(_event):
         manager.changed()
+
+    # Someone changing a playing light by hand takes it back from its sequence.
+    entry.async_on_unload(hass.bus.async_listen(EVENT_STATE_CHANGED, manager.state_changed))
 
     for event in (ar.EVENT_AREA_REGISTRY_UPDATED, fr.EVENT_FLOOR_REGISTRY_UPDATED,
                   dr.EVENT_DEVICE_REGISTRY_UPDATED, er.EVENT_ENTITY_REGISTRY_UPDATED):
