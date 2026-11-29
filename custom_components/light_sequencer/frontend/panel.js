@@ -543,21 +543,21 @@ const MORE_ICONS = {
 };
 Object.assign(ICONS, MORE_ICONS);
 
-// The five kinds of sequence, in the words the panel uses.
-const KINDS = [
-  {collection: 'light_sequences', name: 'Lights', icon: 'light', filter: 'Lights',
-    about: 'An effect or your own colours, on one or more lights.'},
-  {collection: 'group_sequences', name: 'A light group', icon: 'group', filter: 'Light groups',
-    about: 'One light sequence across a group, together or as a chase.'},
-  {collection: 'room_sequences', name: 'A room', icon: 'room', filter: 'Rooms',
-    about: 'A sequence for each light and light group in a room.'},
-  {collection: 'room_group_sequences', name: 'Several rooms or a floor', icon: 'floor', filter: 'Floors and room groups',
-    about: 'A room sequence for each room on a floor or in a room group.'},
-  {collection: 'house_sequences', name: 'The whole house', icon: 'house', filter: 'House',
-    about: 'Sequences for floors, room groups and rooms across the house.'},
-];
-const KIND = Object.fromEntries(KINDS.map(k => [k.collection, k]));
-const SEQUENCE_COLLECTIONS = KINDS.map(k => k.collection);
+// The two things you build: an effect (what a light does) and a sequence (where effects play).
+const KINDS = {
+  sequences: {name: 'Sequence', plural: 'Sequences', icon: 'sequence', about: 'Effects on lights, rooms, floors or the whole house'},
+  effects: {name: 'Effect', plural: 'Effects', icon: 'light', about: 'What a light does: colours, candle, sunrise…'},
+};
+const COLLECTIONS = ['sequences', 'effects'];
+const PLACE_ICON = {light: 'light', room: 'room', floor: 'floor', house: 'house'};
+const HELP = {
+  overlap: 'Where parts cover the same light, the more specific one wins: a light beats its room, a room its floor, '
+    + 'a floor the whole house. On a tie, the later part wins.',
+  order: 'One after another starts each light a little later, in this order: the lights listed, then each room’s '
+    + 'lights, then each floor’s, then the rest of the house. Looping effects then travel along the lights.',
+  system: 'Hidden from the Play tab, light popups and select entities. Actions and automations still start it by its ID or name.',
+  effects: 'An effect plays on any light, from the light’s popup, or as part of a sequence.',
+};
 
 const SHELL_CSS = `
 :host{display:flex;flex-direction:column;height:100%;background:var(--primary-background-color);
@@ -663,6 +663,48 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
 .text-btn:hover{background:rgba(var(--rgb-primary-color,3,169,244),.08)}
 .text-btn.danger{color:var(--error-color,#db4437)}
 .error{margin:0 0 12px}
+.wrap.wide{max-width:1440px}
+.help{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:50%;flex:none;
+  font-size:12px;font-weight:600;line-height:1;cursor:help;vertical-align:middle;user-select:none;
+  color:var(--secondary-text-color);border:1px solid var(--secondary-text-color);opacity:.8}
+.help:hover,.help:focus-visible,.help.open{opacity:1;color:var(--primary-color);border-color:var(--primary-color);outline:none}
+.help-pop{display:none;position:fixed;z-index:20;
+  padding:8px 12px;border-radius:8px;text-align:left;white-space:normal;
+  font-size:13px;font-weight:400;line-height:1.45;color:var(--primary-text-color);cursor:auto;
+  background:var(--card-background-color,#fff);border:1px solid var(--divider-color,rgba(127,127,127,.3));
+  box-shadow:0 4px 16px rgba(0,0,0,.18)}
+@media (hover:hover){.help:hover .help-pop{display:block}}
+.help:focus-visible .help-pop,.help.open .help-pop{display:block}
+.search .help{margin-right:4px}
+.with-help{display:flex;align-items:center;gap:4px}
+.with-help > ha-selector{flex:1;min-width:0}
+.parts-head{display:flex;align-items:center;gap:4px;margin:24px 4px 8px}
+.parts-head h2{margin:0}
+.parts-head .hint{margin-left:auto}
+.editor-card .parts-head{margin:8px 0 8px}
+.main > .parts-head:first-child{margin-top:0}
+.editor-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start;max-width:1280px}
+.editor-grid .main{min-width:0}
+.editor-grid .side{display:block;position:sticky;top:0;min-width:0}
+.editor-grid .side .editor-card{margin-top:0}
+.editor-grid .side > *{width:100%}
+.side .preview{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;max-width:360px}
+.side .lamp{width:100%;height:auto;aspect-ratio:1}
+.part .modes{margin-top:8px}
+.add-part{margin-top:12px}
+.plan-room{margin-top:12px}
+.plan-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto 22px;align-items:center;gap:8px;min-height:30px;font-size:14px}
+.plan-dot{width:12px;height:12px;border-radius:50%}
+.plan-light{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan-effect{color:var(--secondary-text-color);font-size:13px;white-space:nowrap}
+.plan-part{font-size:11px;font-weight:600;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+  background:var(--secondary-background-color);color:var(--secondary-text-color)}
+.row .go{color:var(--secondary-text-color);display:grid;place-items:center}
+@media (max-width: 1000px){
+  .editor-grid{grid-template-columns:minmax(0,1fr)}
+  .editor-grid .side{position:static;order:-1}
+  .editor-grid .side.sequences{order:1}
+}
 @media (max-width: 700px){
   .content{padding:12px 12px 96px}
   .table-head{display:none}
@@ -671,6 +713,50 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
   .rooms{grid-template-columns:1fr}
   .fab{right:16px;bottom:16px}
 }`;
+
+// A small (?) whose text shows while the pointer is over it (or it has keyboard focus). A click
+// leaves nothing open. On a touch screen a tap shows it until the next tap anywhere or a scroll.
+function help(text) {
+  const close = () => {
+    node.classList.remove('open');
+    window.removeEventListener('pointerdown', close, true);
+    window.removeEventListener('scroll', close, true);
+    node.getRootNode().removeEventListener('scroll', close, true);
+  };
+  // Fixed on screen next to the (?), kept inside the window, so no card or edge cuts it off.
+  const place = () => {
+    const r = node.getBoundingClientRect();
+    const width = Math.min(300, window.innerWidth * 0.8);
+    pop.style.width = `${width}px`;
+    pop.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 8))}px`;
+    const below = r.bottom + 8;
+    pop.style.top = `${below}px`;
+    pop.style.bottom = '';
+    if (below + 120 > window.innerHeight) { pop.style.top = ''; pop.style.bottom = `${window.innerHeight - r.top + 8}px`; }
+  };
+  const pop = el('span', {class: 'help-pop', role: 'tooltip', 'aria-hidden': 'true'}, text);
+  const node = el('span', {class: 'help', role: 'note', tabindex: '0', 'aria-label': text,
+    onpointerenter: place, onfocus: place,
+    onclick: event => { event.preventDefault(); event.stopPropagation(); },
+    onpointerup: event => {
+      if (event.pointerType === 'mouse') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (node.classList.contains('open')) { close(); return; }
+      place();
+      node.classList.add('open');
+      // The tap that opened it has already gone down; the next one, anywhere, closes it.
+      setTimeout(() => {
+        window.addEventListener('pointerdown', close, true);
+        window.addEventListener('scroll', close, true);
+        // Scrolling inside the panel doesn't reach the window: listen where it happens too.
+        node.getRootNode().addEventListener('scroll', close, true);
+      });
+    },
+    onblur: close},
+  '?', pop);
+  return node;
+}
 
 function fire(node, type, detail) {
   node.dispatchEvent(new CustomEvent(type, {detail, bubbles: true, composed: true}));
@@ -749,58 +835,48 @@ class LightSequencerPanel extends HTMLElement {
   light(entityId) { return this.data.lights.find(l => l.entity_id === entityId); }
   lightName(entityId) { return this.light(entityId)?.name || entityId; }
   area(areaId) { return this.data.areas.find(a => a.id === areaId); }
-  roomGroup(key) { return this.data.room_group_list.find(g => g.id === key); }
+  floor(floorId) { return this.data.floors.find(f => f.id === floorId); }
   lightsIn(areaId) { return this.data.lights.filter(l => l.area_id === areaId); }
-  groupsIn(areaId) { return this.list('light_groups').filter(g => g.area_id === areaId); }
-  lightSequencesFor(entityId) {
-    return this.list('light_sequences').filter(s => !s.lights.length || s.lights.includes(entityId));
-  }
   runsOf(sequenceId) { return (this.data.runs || []).filter(r => r.sequence_id === sequenceId); }
   playing(sequenceId) { return this.runsOf(sequenceId).length > 0; }
-  allSequences() {
-    return SEQUENCE_COLLECTIONS.flatMap(collection => this.list(collection).map(item => ({collection, item})));
-  }
-
-  // Where a sequence plays, in a few words.
-  where(collection, s) {
-    if (collection === 'light_sequences') {
-      return s.lights.length ? s.lights.map(e => this.lightName(e)).join(', ') : 'Any light, from its popup';
-    }
-    if (collection === 'group_sequences') return this.data.light_groups[s.group_id]?.name || 'A light group';
-    if (collection === 'room_sequences') return this.area(s.area_id)?.name || 'A room';
-    if (collection === 'room_group_sequences') return this.roomGroup(s.room_group)?.name || 'Rooms';
+  allItems() { return COLLECTIONS.flatMap(collection => this.list(collection).map(item => ({collection, item}))); }
+  place(sequenceId) { return this.data.placement?.[sequenceId] || {level: 'house', target: 'house', lights: []}; }
+  placeName({level, target}) {
+    if (level === 'light') return this.lightName(target);
+    if (level === 'room') return this.area(target)?.name || 'A room';
+    if (level === 'floor') return this.floor(target)?.name || 'A floor';
     return 'Whole house';
   }
 
+  // Where a part plays, in a few words.
+  partWhere(part) {
+    const names = [
+      ...(part.house ? ['Whole house'] : []),
+      ...(part.floors || []).map(f => this.floor(f)?.name || 'a floor'),
+      ...(part.areas || []).map(a => this.area(a)?.name || 'a room'),
+      ...(part.lights || []).map(e => this.lightName(e)),
+    ];
+    return names.join(', ') || 'Nowhere yet';
+  }
+
+  // Where it plays: an effect on any light; a sequence where its lights are.
+  where(collection, s) {
+    return collection === 'effects' ? 'Any light' : this.placeName(this.place(s.id));
+  }
+
   summary(collection, s) {
-    if (collection === 'light_sequences') {
-      return (s.effect || 'flow') === 'flow' ? `Flow · ${flowSummary(s)}` : effectSummary(s);
-    }
-    if (collection === 'group_sequences') {
-      const light = this.data.light_sequences[s.light_sequence]?.name || 'a light sequence';
-      return `${light} · ${s.mode === 'stagger' ? `chase, ${seconds(s.offset)} apart` : 'in sync'}`;
-    }
-    const names = ids => ids.map(id => this.findSequence(id)?.name).filter(Boolean);
-    if (collection === 'room_sequences') return names(Object.values(s.assignments)).join(', ') || 'Nothing chosen yet';
-    if (collection === 'room_group_sequences') return names(Object.values(s.rooms)).join(', ') || 'Nothing chosen yet';
-    return names(Object.values(s.parts)).join(', ') || 'Nothing chosen yet';
+    if (collection === 'effects') return (s.effect || 'flow') === 'flow' ? `Flow · ${flowSummary(s)}` : effectSummary(s);
+    return s.parts.map(part => (part.sequence ? `▶ ${this.data.sequences[part.sequence]?.name || 'a sequence'}`
+      : `${this.data.effects[part.effect]?.name || 'an effect'} on ${this.partWhere(part)}`)).join(' · ');
   }
 
-  findSequence(id) {
-    for (const collection of SEQUENCE_COLLECTIONS) if (this.data[collection]?.[id]) return this.data[collection][id];
-    return null;
-  }
-
-  // Colours for a sequence's swatch: its own for light sequences, else those it plays.
+  // Colours for a swatch: an effect's own, or those its sequence plays.
   colorsOf(collection, s, depth = 0) {
-    if (collection === 'light_sequences') return sampleColors(s);
-    if (depth > 3) return [];
-    const kids = collection === 'group_sequences' ? [['light_sequences', s.light_sequence]]
-      : collection === 'room_sequences' ? Object.entries(s.assignments).map(([k, id]) =>
-        [k.startsWith('group:') ? 'group_sequences' : 'light_sequences', id])
-        : Object.entries(collection === 'room_group_sequences' ? s.rooms : s.parts).map(([k, id]) =>
-          [collection === 'room_group_sequences' || k.startsWith('room:') ? 'room_sequences' : 'room_group_sequences', id]);
-    return kids.flatMap(([c, id]) => (this.data[c]?.[id] ? this.colorsOf(c, this.data[c][id], depth + 1) : []));
+    if (collection === 'effects') return sampleColors(s);
+    if (depth > 4) return [];
+    return s.parts.flatMap(part => (part.sequence
+      ? (this.data.sequences[part.sequence] ? this.colorsOf('sequences', this.data.sequences[part.sequence], depth + 1) : [])
+      : (this.data.effects[part.effect] ? sampleColors(this.data.effects[part.effect]) : [])));
   }
 
   swatch(collection, s) {
@@ -808,6 +884,38 @@ class LightSequencerPanel extends HTMLElement {
     return el('div', {class: 'swatches', 'aria-hidden': 'true'},
       (colors.length ? colors : [['var(--disabled-color,#bdbdbd)', 1]]).map(([color, weight]) =>
         el('span', {style: `background:${color};flex:${weight}`})));
+  }
+
+  // A part's lights in play order, each with how specific its choice was (as the server does it).
+  partLights(part) {
+    const out = new Map();
+    const add = (lights, rank) => lights.forEach(l => { if (!out.has(l.entity_id)) out.set(l.entity_id, rank); });
+    add((part.lights || []).map(e => this.light(e)).filter(Boolean), 0);
+    (part.areas || []).forEach(a => add(this.lightsIn(a), 1));
+    (part.floors || []).forEach(f => this.data.areas.filter(a => a.floor_id === f).forEach(a => add(this.lightsIn(a.id), 2)));
+    if (part.house) add(this.data.lights, 3);
+    return out;
+  }
+
+  // What a sequence plays: entity_id → {effect, offset, part}. `part` is the index of the part
+  // (of this sequence) that won the light.
+  planOf(sequence, seen = new Set([sequence.id])) {
+    const plan = new Map();
+    sequence.parts.forEach((part, index) => {
+      let entries = new Map();
+      if (part.sequence) {
+        const other = this.data.sequences[part.sequence];
+        if (!other || seen.has(other.id)) return;
+        for (const [e, v] of this.planOf(other, new Set([...seen, other.id]))) entries.set(e, {...v, part: index});
+      } else {
+        const effect = this.data.effects[part.effect];
+        if (!effect) return;
+        const step = part.mode === 'stagger' ? Number(part.offset) || 0 : 0;
+        [...this.partLights(part)].forEach(([e, rank], i) => entries.set(e, {effect, offset: i * step, rank, part: index}));
+      }
+      for (const [e, v] of entries) if (!plan.has(e) || v.rank <= plan.get(e).rank) plan.set(e, v);
+    });
+    return plan;
   }
 
   // ---- actions ---------------------------------------------------------------------------
@@ -821,10 +929,7 @@ class LightSequencerPanel extends HTMLElement {
     await this.load();
   }
 
-  canPlay(collection, s) {
-    if (s.can_play === false) return false;
-    return collection !== 'light_sequences' || s.lights.length > 0;
-  }
+  canPlay(collection, s) { return collection === 'sequences' && s.can_play !== false; }
 
   toggle(collection, s) {
     if (this.playing(s.id)) this.act(() => this.ws({type: 'stop', sequence_id: s.id}));
@@ -837,7 +942,7 @@ class LightSequencerPanel extends HTMLElement {
 
   edit(collection, item, isNew = false) {
     item = clone(item);
-    if (collection === 'light_sequences') {
+    if (collection === 'effects') {
       // The editor offers one colour picker; older RGB steps become the same colour as hue/saturation.
       for (const step of item.steps || []) {
         if (step.mode === 'rgb') { step.hs = rgbToHs(step.rgb || [255, 255, 255]); step.mode = 'hs'; delete step.rgb; }
@@ -863,7 +968,7 @@ class LightSequencerPanel extends HTMLElement {
 
   closeEditor(force = false) {
     if (!force && this.dirty()) {
-      this.confirm('Leave without saving?', 'Your changes to this item will be lost.', 'Leave', () => this.closeEditor(true));
+      this.confirm('Leave without saving?', 'Your changes will be lost.', 'Leave', () => this.closeEditor(true));
       return;
     }
     this.editor = null;
@@ -871,35 +976,16 @@ class LightSequencerPanel extends HTMLElement {
     this.load();
   }
 
-  newItem(collection, target = null) {
-    const first = list => list[0] ?? null;
-    const blank = {
-      light_sequences: () => ({name: '', effect: 'flow', params: {}, loop: false, on_finish: 'keep',
-        lights: target ? [target] : [], steps: clone(DEFAULT_STEPS)}),
-      group_sequences: () => ({name: '', group_id: target || first(this.list('light_groups'))?.id,
-        light_sequence: first(this.list('light_sequences'))?.id, mode: 'sync', offset: 0.5}),
-      room_sequences: () => ({name: '', area_id: target || first(this.roomsWithLights())?.id, assignments: {}}),
-      room_group_sequences: () => ({name: '', room_group: target || first(this.data.room_group_list)?.id, rooms: {}}),
-      house_sequences: () => ({name: '', parts: {}}),
-      light_groups: () => ({name: '', area_id: target, lights: []}),
-      room_groups: () => ({name: '', areas: []}),
-    }[collection]();
+  blankPart(where = {}) {
+    return {effect: this.list('effects')[0]?.id || null, lights: [], areas: [], floors: [], house: false,
+      mode: 'sync', offset: 0.5, ...where};
+  }
+
+  newItem(collection, where = {}) {
+    const blank = collection === 'effects'
+      ? {name: '', effect: 'flow', params: {}, loop: false, on_finish: 'keep', steps: clone(DEFAULT_STEPS)}
+      : {name: '', parts: [this.blankPart(where)]};
     this.edit(collection, blank, true);
-  }
-
-  roomsWithLights() {
-    return this.data.areas.filter(a => this.lightsIn(a.id).length || this.groupsIn(a.id).length);
-  }
-
-  whyNot(collection) {
-    if (collection === 'group_sequences') {
-      if (!this.list('light_groups').length) return 'Add a light group first, on the Groups tab.';
-      if (!this.list('light_sequences').length) return 'Add a Lights sequence first.';
-    }
-    if (collection === 'room_sequences' && !this.roomsWithLights().length) return 'No room has lights yet.';
-    if (collection === 'room_group_sequences' && !this.list('room_sequences').length) return 'Add a room sequence first.';
-    if (collection === 'house_sequences' && !this.list('room_sequences').length) return 'Add a room sequence first.';
-    return '';
   }
 
   async save() {
@@ -948,26 +1034,17 @@ class LightSequencerPanel extends HTMLElement {
     this.render();
   }
 
-  addSequenceDialog() {
-    this.dialog = {title: 'Add sequence', body: 'What should it light?', rows: KINDS.map(kind => {
-      const why = this.whyNot(kind.collection);
+  addDialog() {
+    const noEffects = !this.list('effects').length;
+    this.dialog = {title: 'Add', rows: COLLECTIONS.map(collection => {
+      const kind = KINDS[collection];
+      const why = collection === 'sequences' && noEffects ? 'Add an effect first.' : '';
       return el('button', {class: 'list-row', type: 'button', disabled: !!why,
-        onclick: () => { if (!why) this.newItem(kind.collection); }},
+        onclick: () => { if (!why) this.newItem(collection); }},
       el('span', {class: 'card-head', style: 'padding:0'}, el('span', {class: 'icon-bubble'}, icon(kind.icon))),
       el('span', {class: 't'}, el('div', {class: 'card-title'}, kind.name), el('div', {class: 'card-sub', style: 'white-space:normal'}, why || kind.about)),
       icon('open'));
     })};
-    this.render();
-  }
-
-  addGroupDialog() {
-    this.dialog = {title: 'Add group', rows: [
-      ['light_groups', 'Light group', 'group', 'Lights that play one sequence together, or one after another.'],
-      ['room_groups', 'Room group', 'rooms', 'Rooms you want to light together. Floors already work as room groups.'],
-    ].map(([collection, name, iconName, about]) => el('button', {class: 'list-row', type: 'button', onclick: () => this.newItem(collection)},
-      el('span', {class: 'card-head', style: 'padding:0'}, el('span', {class: 'icon-bubble'}, icon(iconName))),
-      el('span', {class: 't'}, el('div', {class: 'card-title'}, name), el('div', {class: 'card-sub', style: 'white-space:normal'}, about)),
-      icon('open')))};
     this.render();
   }
 
@@ -988,24 +1065,23 @@ class LightSequencerPanel extends HTMLElement {
     if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
     this._menu = menu;
     const anyRunning = (this.data?.runs || []).length > 0;
-    const tabs = this.data && this.canEdit ? [['play', 'Play'], ['sequences', 'Sequences'], ['groups', 'Groups']] : [];
+    const tabs = this.data && this.canEdit ? [['play', 'Play'], ['sequences', 'Sequences'], ['effects', 'Effects']] : [];
     return el('header', {},
       el('div', {class: 'toolbar'}, menu, el('div', {class: 'title'}, 'Sequences'),
         anyRunning && this.canEdit ? el('button', {class: 'text-btn', style: 'color:inherit', type: 'button', onclick: () => this.stopAll()},
           'Stop all') : null),
       tabs.length ? el('div', {class: 'tabs', role: 'tablist'}, tabs.map(([id, label]) =>
         el('button', {class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(this.tab === id),
-          onclick: () => { this.tab = id; this.render(); }}, label))) : null);
+          onclick: () => { this.tab = id; this.search = ''; this.render(); }}, label))) : null);
   }
 
   editorToolbar() {
     const {collection, item, isNew} = this.editor;
-    const isSequence = SEQUENCE_COLLECTIONS.includes(collection);
     const playing = !isNew && this.playing(item.id);
     return el('header', {}, el('div', {class: 'toolbar'},
       iconButton('back', 'Back', () => this.closeEditor()),
-      el('div', {class: 'title'}, item.name || (isNew ? 'New' : 'Untitled')),
-      isSequence && !isNew && this.canPlay(collection, this.data[collection][item.id] || item)
+      el('div', {class: 'title'}, item.name || (isNew ? `New ${KINDS[collection].name.toLowerCase()}` : 'Untitled')),
+      collection === 'sequences' && !isNew && this.canPlay(collection, this.data.sequences[item.id] || item)
         ? iconButton(playing ? 'stop' : 'play', playing ? 'Stop' : 'Play the saved version', () =>
           this.act(() => this.ws(playing ? {type: 'stop', sequence_id: item.id} : {type: 'start', sequence_id: item.id})))
         : null,
@@ -1014,90 +1090,75 @@ class LightSequencerPanel extends HTMLElement {
   }
 
   // ---- Play tab --------------------------------------------------------------------------
-  chip(collection, s) {
+  chip(s) {
     const on = this.playing(s.id);
-    const ok = this.canPlay(collection, s);
+    const ok = this.canPlay('sequences', s);
     return el('button', {class: `chip${on ? ' on' : ''}`, type: 'button', disabled: !ok && !on,
       title: on ? `Stop ${s.name}` : ok ? `Play ${s.name}` : 'You can’t control its lights',
-      onclick: () => this.toggle(collection, s)}, icon(on ? 'stop' : 'play'), s.name);
+      onclick: () => this.toggle('sequences', s)}, icon(on ? 'stop' : 'play'), s.name);
   }
 
+  // Sequences shown on the Play tab that belong to `test(place)`.
+  placed(test) { return this.list('sequences').filter(s => !s.system && test(this.place(s.id))); }
+
   roomCard(area) {
-    const lights = this.lightsIn(area.id);
-    const groups = this.groupsIn(area.id);
+    const lights = area.id ? this.lightsIn(area.id) : this.data.lights.filter(l => !l.area_id || !this.area(l.area_id));
     const ids = new Set(lights.map(l => l.entity_id));
-    const shown = s => !s.system;
     const chips = [
-      ...this.list('room_sequences').filter(s => s.area_id === area.id && shown(s)).map(s => this.chip('room_sequences', s)),
-      ...this.list('group_sequences').filter(s => groups.some(g => g.id === s.group_id) && shown(s)).map(s => this.chip('group_sequences', s)),
-      ...this.list('light_sequences').filter(s => shown(s) && s.lights.some(e => ids.has(e))).map(s => this.chip('light_sequences', s)),
-    ];
+      ...(area.id ? this.placed(p => p.level === 'room' && p.target === area.id) : []),
+      ...this.placed(p => p.level === 'light' && ids.has(p.target)),
+    ].map(s => this.chip(s));
     const runs = (this.data.runs || []).filter(r => r.lights.some(e => ids.has(e)));
+    const add = this.canEdit && area.id ? iconButton('plus', `New sequence for ${area.name}`,
+      () => this.newItem('sequences', {areas: [area.id]})) : null;
     return el('div', {class: 'card'},
       el('div', {class: 'card-head'}, el('span', {class: 'icon-bubble'}, area.icon ? haIcon(area.icon) : icon('room')),
         el('div', {class: 't'}, el('div', {class: 'card-title'}, area.name),
           el('div', {class: 'card-sub'}, runs.length ? el('span', {class: 'live'}, runs.map(r => r.name).join(', '))
-            : `${lights.length} light${lights.length === 1 ? '' : 's'}`))),
+            : `${lights.length} light${lights.length === 1 ? '' : 's'}`)), add),
       el('div', {class: 'card-body'},
-        chips.length ? el('div', {class: 'chips'}, chips)
-          : el('div', {class: 'hint'}, this.canEdit ? 'No sequences here yet.' : 'No sequences here.'),
+        chips.length ? el('div', {class: 'chips'}, chips) : el('div', {class: 'hint'}, 'No sequences'),
         lights.length ? el('div', {class: 'lamps'}, lights.map(l => {
           const dot = el('span', {class: 'lamp-dot'});
           this._lamps.push([l.entity_id, dot]);
-          return el('button', {class: 'lamp-btn', type: 'button', title: `${l.name}: open its controls and sequences`,
+          return el('button', {class: 'lamp-btn', type: 'button', title: `${l.name}: controls and effects`,
             onclick: () => this.moreInfo(l.entity_id)}, dot, l.name);
         })) : null));
   }
 
-  groupCard(name, iconName, collection, filter, sub) {
-    const items = this.list(collection).filter(s => !s.system && filter(s));
-    if (!items.length) return null;
-    return el('div', {class: 'card'},
-      el('div', {class: 'card-head'}, el('span', {class: 'icon-bubble'}, icon(iconName)),
-        el('div', {class: 't'}, el('div', {class: 'card-title'}, name), el('div', {class: 'card-sub'}, sub))),
-      el('div', {class: 'card-body'}, el('div', {class: 'chips'}, items.map(s => this.chip(collection, s)))));
-  }
-
   playView() {
-    if (!this.allSequences().some(({item}) => !item.system)) {
+    if (!this.list('sequences').some(s => !s.system)) {
       return el('div', {class: 'card empty-state'},
         el('div', {class: 'big'}, icon('sequence')),
-        el('h2', {}, this.canEdit ? 'Light up your first sequence' : 'No sequences yet'),
-        el('div', {class: 'hint'}, this.canEdit ? 'A sequence plays colours and effects on your lights, from one lamp to the whole house.'
-          : 'An admin can add sequences for your lights.'),
+        el('h2', {}, 'No sequences yet'),
         this.canEdit ? el('div', {style: 'margin-top:16px'}, el('button', {class: 'chip on', type: 'button',
-          onclick: () => this.addSequenceDialog()}, icon('plus'), 'Add sequence')) : null);
+          onclick: () => this.addDialog()}, icon('plus'), 'Add')) : null);
     }
     const blocks = [];
-    const top = [
-      this.groupCard('Whole house', 'house', 'house_sequences', () => true, 'Every floor and room'),
-      ...this.data.room_group_list.filter(g => !g.floor).map(g => this.groupCard(g.name, 'rooms', 'room_group_sequences',
-        s => s.room_group === g.id, g.areas.map(a => this.area(a)?.name).filter(Boolean).join(', '))),
-    ].filter(Boolean);
-    if (top.length) blocks.push(el('div', {class: 'rooms'}, top));
-    const floors = this.data.room_group_list.filter(g => g.floor)
-      .map(g => ({...g, level: this.data.floors.find(f => `floor:${f.id}` === g.id)?.level ?? 0}))
-      .sort((a, b) => a.level - b.level);
-    const placed = new Set();
-    const roomCards = areas => areas.map(id => this.area(id)).filter(a => a && (this.lightsIn(a.id).length || this.groupsIn(a.id).length))
-      .map(a => { placed.add(a.id); return this.roomCard(a); });
+    const house = this.placed(p => p.level === 'house');
+    if (house.length) {
+      blocks.push(el('div', {class: 'floor-head'}, el('span', {class: 'floor-name'}, icon('house'), 'Whole house'),
+        house.map(s => this.chip(s))));
+    }
+    const floors = this.data.floors.slice().sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
+    const hasLights = a => this.lightsIn(a.id).length > 0;
+    const placedAreas = new Set();
     for (const floor of floors) {
-      const cards = roomCards(floor.areas);
-      const chips = this.list('room_group_sequences').filter(s => s.room_group === floor.id && !s.system)
-        .map(s => this.chip('room_group_sequences', s));
-      if (!cards.length && !chips.length) continue;
+      const areas = this.data.areas.filter(a => a.floor_id === floor.id && hasLights(a));
+      const chips = this.placed(p => p.level === 'floor' && p.target === floor.id).map(s => this.chip(s));
+      if (!areas.length && !chips.length) continue;
+      areas.forEach(a => placedAreas.add(a.id));
       blocks.push(el('div', {class: 'floor-head'}, el('span', {class: 'floor-name'}, icon('floor'), floor.name), chips));
-      if (cards.length) blocks.push(el('div', {class: 'rooms'}, cards));
+      if (areas.length) blocks.push(el('div', {class: 'rooms'}, areas.map(a => this.roomCard(a))));
     }
-    const rest = roomCards(this.data.areas.map(a => a.id).filter(id => !placed.has(id)));
+    const rest = this.data.areas.filter(a => !placedAreas.has(a.id) && hasLights(a));
     if (rest.length) {
-      if (floors.length) blocks.push(el('div', {class: 'floor-head'}, el('span', {class: 'floor-name'}, icon('room'), 'Other rooms')));
-      blocks.push(el('div', {class: 'rooms'}, rest));
+      if (blocks.length) blocks.push(el('div', {class: 'floor-head'}, el('span', {class: 'floor-name'}, icon('room'), 'Other rooms')));
+      blocks.push(el('div', {class: 'rooms'}, rest.map(a => this.roomCard(a))));
     }
-    const loose = this.data.lights.filter(l => !l.area_id || !this.area(l.area_id));
-    if (loose.length) {
-      blocks.push(el('div', {class: 'floor-head'}, el('span', {class: 'floor-name'}, icon('light'), 'Lights without a room')));
-      blocks.push(el('div', {class: 'rooms'}, this.roomCard({id: null, name: 'No room'})));
+    if (this.data.lights.some(l => !l.area_id || !this.area(l.area_id))) {
+      blocks.push(el('div', {class: 'floor-head'}, el('span', {class: 'floor-name'}, icon('light'), 'No room')));
+      blocks.push(el('div', {class: 'rooms'}, this.roomCard({id: null, name: 'Lights without a room'})));
     }
     return blocks;
   }
@@ -1118,67 +1179,47 @@ class LightSequencerPanel extends HTMLElement {
     }
   }
 
-  // ---- Sequences tab ---------------------------------------------------------------------
-  sequencesView() {
+  // ---- Sequences and Effects tabs --------------------------------------------------------
+  listView(collection) {
+    const kind = KINDS[collection];
     const rowsBox = el('div', {});
+    const all = this.list(collection);
     const draw = () => {
       const q = this.search.trim().toLowerCase();
-      const rows = this.allSequences().filter(({collection, item}) =>
-        (!this.kindFilter || collection === this.kindFilter)
-        && (!q || `${item.name} ${this.where(collection, item)} ${this.summary(collection, item)}`.toLowerCase().includes(q)));
-      rowsBox.replaceChildren(...(rows.length ? rows.map(({collection, item}) => this.sequenceRow(collection, item))
-        : [el('div', {class: 'row-empty'}, this.allSequences().length ? 'No sequences match.' : 'No sequences yet. Add one with the button below.')]));
+      const rows = all.filter(item => !q || `${item.name} ${this.where(collection, item)} ${this.summary(collection, item)}`
+        .toLowerCase().includes(q));
+      rowsBox.replaceChildren(...(rows.length ? rows.map(item => this.itemRow(collection, item))
+        : [el('div', {class: 'row-empty'}, all.length ? 'Nothing matches.' : `No ${kind.plural.toLowerCase()} yet.`)]));
     };
-    const input = el('input', {type: 'search', placeholder: 'Search sequences', 'aria-label': 'Search sequences', value: this.search,
-      oninput: event => { this.search = event.target.value; draw(); }});
+    const input = el('input', {type: 'search', placeholder: `Search ${kind.plural.toLowerCase()}`, 'aria-label': `Search ${kind.plural.toLowerCase()}`,
+      value: this.search, oninput: event => { this.search = event.target.value; draw(); }});
     this._focusSearch = () => input.focus();
-    const filterChip = (value, label) => el('button', {class: `chip${this.kindFilter === value ? ' on' : ''}`, type: 'button',
-      'aria-pressed': String(this.kindFilter === value), onclick: () => { this.kindFilter = value; this.render(); }}, label);
     draw();
     return el('div', {class: 'card', style: 'overflow:hidden'},
-      el('div', {class: 'search'}, icon('search'), input),
-      el('div', {class: 'filters'}, filterChip('', 'All'), KINDS.map(k => filterChip(k.collection, k.filter))),
-      el('div', {class: 'table-head'}, el('span', {}), el('span', {}, 'Name'), el('span', {}, 'Plays on'), el('span', {}, 'Colours'), el('span', {})),
+      el('div', {class: 'search'}, icon('search'), input,
+        help(collection === 'effects' ? HELP.effects : HELP.overlap)),
+      el('div', {class: 'table-head'}, el('span', {}), el('span', {}, 'Name'),
+        el('span', {}, collection === 'effects' ? 'Effect' : 'Belongs to'), el('span', {}, 'Colours'), el('span', {})),
       rowsBox);
   }
 
-  sequenceRow(collection, s) {
+  itemRow(collection, s) {
     const on = this.playing(s.id);
     const ok = this.canPlay(collection, s);
     const open = () => this.edit(collection, s);
+    const place = collection === 'sequences' ? this.place(s.id) : null;
     return el('div', {class: 'row', role: 'button', tabindex: '0', onclick: open,
       onkeydown: event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } }},
-    el('span', {class: 'kind', title: KIND[collection].name}, icon(KIND[collection].icon)),
+    el('span', {class: 'kind'}, icon(place ? PLACE_ICON[place.level] : 'light')),
     el('div', {style: 'min-width:0'},
-      el('div', {class: 'name'}, s.name, s.system ? el('span', {class: 'badge', title: 'Only for actions and automations'}, 'System') : null,
+      el('div', {class: 'name'}, s.name, s.system ? el('span', {class: 'badge', title: HELP.system}, 'System') : null,
         on ? el('span', {class: 'live', style: 'margin-left:8px'}, 'Playing') : null),
       el('div', {class: 'sub'}, this.summary(collection, s))),
-    el('div', {class: 'where'}, this.where(collection, s)),
+    el('div', {class: 'where'}, place ? this.placeName(place) : EFFECT_NAME[s.effect || 'flow']),
     el('div', {class: 'swatch-cell'}, this.swatch(collection, s)),
-    iconButton(on ? 'stop' : 'play', on ? `Stop ${s.name}` : ok ? `Play ${s.name}`
-      : collection === 'light_sequences' && !s.lights.length ? 'Plays from a light’s popup' : 'You can’t control its lights',
-    event => { event.stopPropagation(); this.toggle(collection, s); }, {disabled: !ok && !on, on}));
-  }
-
-  // ---- Groups tab ------------------------------------------------------------------------
-  groupsView() {
-    const row = (collection, g, iconName, sub) => el('button', {class: 'list-row', type: 'button', onclick: () => this.edit(collection, g)},
-      el('span', {class: 'card-head', style: 'padding:0'}, el('span', {class: 'icon-bubble'}, icon(iconName))),
-      el('span', {class: 't'}, el('div', {class: 'card-title'}, g.name), el('div', {class: 'card-sub'}, sub)),
-      icon('open'));
-    const lightGroups = this.list('light_groups');
-    const roomGroups = this.list('room_groups');
-    const floors = this.data.room_group_list.filter(g => g.floor);
-    return el('div', {class: 'stack'},
-      el('div', {class: 'card'}, el('div', {class: 'section-title'}, 'Light groups'),
-        lightGroups.length ? lightGroups.map(g => row('light_groups', g, 'group',
-          `${this.area(g.area_id)?.name || 'No room'} · ${g.lights.map(e => this.lightName(e)).join(' → ') || 'no lights'}`))
-          : el('div', {class: 'hint', style: 'padding:0 16px 16px'}, 'Group lights to play one sequence on all of them, together or as a chase.')),
-      el('div', {class: 'card'}, el('div', {class: 'section-title'}, 'Room groups'),
-        roomGroups.map(g => row('room_groups', g, 'rooms', g.areas.map(a => this.area(a)?.name || a).join(', ') || 'no rooms')),
-        el('div', {class: 'hint', style: 'padding:0 16px 16px'}, floors.length
-          ? `Your Home Assistant floors (${floors.map(f => f.name).join(', ')}) work as room groups too.`
-          : 'Group rooms to light them together. Home Assistant floors work as room groups too.')));
+    collection === 'sequences' ? iconButton(on ? 'stop' : 'play', on ? `Stop ${s.name}` : ok ? `Play ${s.name}` : 'You can’t control its lights',
+      event => { event.stopPropagation(); this.toggle(collection, s); }, {disabled: !ok && !on, on})
+      : el('span', {class: 'go'}, icon('open')));
   }
 
   // ---- editor ----------------------------------------------------------------------------
@@ -1202,72 +1243,128 @@ class LightSequencerPanel extends HTMLElement {
     return node;
   }
 
-  choose(options, value, onChange, label) {
-    return this.sel({select: {mode: 'dropdown', options: [{value: '', label: 'Nothing'},
-      ...options.map(o => ({value: o.id, label: o.name}))]}}, value || '', v => onChange(v || null), {label});
-  }
-
-  // What a group, room or room group sequence plays on; changing it starts its choices afresh.
-  targetPicker(collection, item) {
-    const pick = (options, key, label, reset) => this.sel({select: {mode: 'dropdown', options}}, item[key] || '',
-      v => { if (v && v !== item[key]) { item[key] = v; reset(); this.render(); } }, {label, required: true});
-    if (collection === 'light_sequences') {
-      return this.lightPicker(item.lights, v => { item.lights = v; }, 'Plays on',
-        'Play uses these lights. Leave empty to offer it on every light, from the light’s popup.');
-    }
-    if (collection === 'group_sequences') {
-      return pick(this.list('light_groups').map(g => ({value: g.id, label: g.name})), 'group_id', 'Light group', () => {});
-    }
-    if (collection === 'room_sequences') {
-      return pick(this.roomsWithLights().map(a => ({value: a.id, label: a.name})), 'area_id', 'Room',
-        () => { item.assignments = {}; });
-    }
-    if (collection === 'room_group_sequences') {
-      return pick(this.data.room_group_list.map(g => ({value: g.id, label: g.floor ? `${g.name} (floor)` : g.name})),
-        'room_group', 'Floor or room group', () => { item.rooms = {}; });
-    }
-    return null;
-  }
-
   editorView() {
     const {collection, item} = this.editor;
     if (!customElements.get('ha-selector')) {
       return el('div', {class: 'card', style: 'padding:16px'}, 'This Home Assistant version doesn’t offer the form components this editor uses.');
     }
-    const isSequence = SEQUENCE_COLLECTIONS.includes(collection);
-    const kind = isSequence ? KIND[collection].name : collection === 'light_groups' ? 'Light group' : 'Room group';
-    const title = this.shadowRoot.querySelector('.toolbar .title');
-    const body = {
-      light_sequences: () => this.lightSequenceForm(item),
-      group_sequences: () => this.groupSequenceForm(item),
-      room_sequences: () => this.roomSequenceForm(item),
-      room_group_sequences: () => this.roomGroupSequenceForm(item),
-      house_sequences: () => this.houseSequenceForm(item),
-      light_groups: () => this.lightGroupForm(item),
-      room_groups: () => this.roomGroupForm(item),
-    }[collection]();
-    const target = isSequence ? this.targetPicker(collection, item) : null;
-    return el('form', {class: 'wrap', onsubmit: event => { event.preventDefault(); this.save(); }},
-      el('div', {class: 'card editor-card'},
-        el('h2', {}, isSequence ? `Sequence for ${kind.toLowerCase()}` : kind),
-        el('div', {class: 'fields two'},
-          this.sel({text: {}}, item.name, v => {
-            item.name = v || '';
-            const t = this.shadowRoot.querySelector('.toolbar .title');
-            if (t) t.textContent = item.name || 'New';
-          }, {label: 'Name', required: true}),
-          target),
-        isSequence ? el('div', {class: 'fields', style: 'margin-top:12px'}, this.sel({boolean: {}}, !!item.system,
-          v => { item.system = !!v; }, {label: 'Only for automations',
-            helper: 'Hidden from the Play tab, light popups and select entities. Actions and automations start it by its ID or name.'}))
-          : null,
-        item.id ? el('div', {class: 'id-line'}, 'ID for actions and automations: ', el('code', {}, item.id)) : null),
-      el('div', {class: 'card editor-card'}, body));
+    const basics = el('div', {class: 'card editor-card'},
+      el('div', {class: 'fields two', style: 'margin-top:8px'},
+        this.sel({text: {}}, item.name, v => {
+          item.name = v || '';
+          const t = this.shadowRoot.querySelector('.toolbar .title');
+          if (t) t.textContent = item.name || 'New';
+        }, {label: 'Name', required: true}),
+        el('div', {class: 'with-help'}, this.sel({boolean: {}}, !!item.system, v => { item.system = !!v; },
+          {label: 'Only for automations'}), help(HELP.system))),
+      item.id ? el('div', {class: 'id-line'}, 'ID: ', el('code', {}, item.id)) : null);
+    let main;
+    let side;
+    if (collection === 'effects') {
+      main = [basics, el('div', {class: 'card editor-card'}, this.lightSequenceForm(item))];
+      side = item.effect === 'native' ? null : el('div', {class: 'card editor-card'}, el('h2', {}, 'Preview'), this.preview(item));
+    } else {
+      main = [basics, ...this.partsEditor(item)];
+      side = this.planCard(item);
+    }
+    return el('form', {class: 'wrap editor-grid', onsubmit: event => { event.preventDefault(); this.save(); }},
+      el('div', {class: 'main'}, main), side ? el('div', {class: `side ${collection}`}, side) : null);
   }
 
-  lightPicker(lights, onChange, label, helper) {
-    return this.sel({entity: {multiple: true, filter: {domain: 'light'}}}, lights.slice(),
-      v => onChange(Array.isArray(v) ? v : []), {label, helper, required: false});
+  // ---- sequence editor: parts ------------------------------------------------------------
+  partsEditor(item) {
+    const parts = item.parts;
+    const redraw = () => this.render();
+    const others = this.list('sequences').filter(s => s.id !== item.id
+      && !this.includes(s, item.id));
+    const cards = parts.map((part, i) => {
+      const isSequence = 'sequence' in part;
+      const move = d => { parts.splice(i + d, 0, ...parts.splice(i, 1)); redraw(); };
+      const kind = el('div', {class: 'modes', role: 'radiogroup', 'aria-label': 'Plays'},
+        [['effect', 'An effect', 'light'], ['sequence', 'Another sequence', 'sequence']].map(([value, label, iconName]) =>
+          el('button', {type: 'button', class: 'mode', role: 'radio', 'aria-checked': String((value === 'sequence') === isSequence),
+            onclick: () => {
+              if ((value === 'sequence') === isSequence) return;
+              parts[i] = value === 'sequence' ? {sequence: others[0]?.id || null} : this.blankPart();
+              redraw();
+            }}, icon(iconName), label)));
+      let body;
+      if (isSequence) {
+        body = el('div', {class: 'fields'}, this.sel({select: {mode: 'dropdown', options: others.map(s => ({value: s.id, label: s.name}))}},
+          part.sequence || '', v => { part.sequence = v || null; this.refreshPlan(); }, {label: 'Sequence', required: true}));
+      } else {
+        const list = key => (Array.isArray(part[key]) ? part[key].slice() : []);
+        const setList = key => v => { part[key] = Array.isArray(v) ? v : v ? [v] : []; this.refreshPlan(); };
+        body = [
+          el('div', {class: 'fields two'},
+            this.sel({select: {mode: 'dropdown', options: this.list('effects').map(e => ({value: e.id, label: e.name}))}},
+              part.effect || '', v => { part.effect = v || null; this.refreshPlan(); }, {label: 'Effect', required: true}),
+            el('div', {class: 'with-help'}, this.sel({select: {mode: 'dropdown', options: [{value: 'sync', label: 'Together'},
+              {value: 'stagger', label: 'One after another'}]}}, part.mode === 'stagger' ? 'stagger' : 'sync',
+            v => { part.mode = v || 'sync'; redraw(); }, {label: 'Lights play', required: true}), help(HELP.order)),
+            part.mode === 'stagger' ? this.sel({number: {min: 0, max: 3600, step: 0.05, mode: 'box', unit_of_measurement: 's'}},
+              part.offset ?? 0.5, v => { part.offset = Number(v) || 0; this.refreshPlan(); }, {label: 'Time between lights'}) : null),
+          el('div', {class: 'label-small', style: 'margin-top:16px'}, 'Where'),
+          el('div', {class: 'fields two', style: 'margin-top:4px'},
+            this.sel({boolean: {}}, !!part.house, v => { part.house = !!v; this.refreshPlan(); }, {label: 'Whole house'}),
+            this.sel({floor: {multiple: true}}, list('floors'), setList('floors'), {label: 'Floors'}),
+            this.sel({area: {multiple: true}}, list('areas'), setList('areas'), {label: 'Rooms'}),
+            this.sel({entity: {multiple: true, filter: {domain: 'light'}}}, list('lights'), setList('lights'), {label: 'Lights'})),
+        ];
+      }
+      return el('div', {class: 'card editor-card part'},
+        el('div', {class: 'step-head'}, el('span', {class: 'step-title'}, `Part ${i + 1}`), el('span', {class: 'spacer'}),
+          iconButton('left', 'Move up', () => move(-1), {disabled: i === 0}),
+          iconButton('chevron', 'Move down', () => move(1), {disabled: i === parts.length - 1}),
+          iconButton('delete', 'Remove part', () => { parts.splice(i, 1); redraw(); }, {disabled: parts.length === 1})),
+        kind, body);
+    });
+    return [
+      el('div', {class: 'parts-head'}, el('h2', {}, 'Parts'), help(HELP.overlap)),
+      ...cards,
+      el('button', {type: 'button', class: 'chip add-part', onclick: () => { parts.push(this.blankPart()); redraw(); }},
+        icon('plus'), 'Add part'),
+    ];
+  }
+
+  includes(sequence, targetId, seen = new Set()) {
+    for (const part of sequence.parts || []) {
+      if (!part.sequence || seen.has(part.sequence)) continue;
+      if (part.sequence === targetId) return true;
+      seen.add(part.sequence);
+      const other = this.data.sequences[part.sequence];
+      if (other && this.includes(other, targetId, seen)) return true;
+    }
+    return false;
+  }
+
+  // What plays where: every light this sequence reaches, with its effect and the part that won it.
+  planCard(item) {
+    const box = el('div', {class: 'card editor-card plan'});
+    const draw = () => {
+      const plan = this.planOf({...item, id: item.id || '\0new'});
+      const rows = [...plan].map(([e, v]) => ({light: this.light(e), ...v})).filter(r => r.light);
+      const byRoom = new Map();
+      rows.forEach(r => {
+        const room = this.area(r.light.area_id)?.name || 'No room';
+        if (!byRoom.has(room)) byRoom.set(room, []);
+        byRoom.get(room).push(r);
+      });
+      box.replaceChildren(...[
+        el('div', {class: 'parts-head'}, el('h2', {}, 'What plays where'),
+          el('span', {class: 'hint'}, `${rows.length} light${rows.length === 1 ? '' : 's'}`)),
+        rows.length ? [...byRoom].map(([room, list]) => el('div', {class: 'plan-room'},
+          el('div', {class: 'label-small'}, room),
+          list.map(r => el('div', {class: 'plan-row'},
+            el('span', {class: 'plan-dot', style: `background:${(sampleColors(r.effect)[0] || ['var(--disabled-color)'])[0]}`}),
+            el('span', {class: 'plan-light'}, r.light.name),
+            el('span', {class: 'plan-effect'}, r.effect.name, r.offset ? ` +${seconds(r.offset)}` : ''),
+            el('span', {class: 'plan-part', title: `Part ${r.part + 1}`}, String(r.part + 1))))))
+          : el('div', {class: 'hint'}, 'Choose an effect and where it plays.')].flat());
+    };
+    this.refreshPlan = draw;
+    draw();
+    return box;
   }
 
   lightSequenceForm(item) {
@@ -1282,12 +1379,12 @@ class LightSequencerPanel extends HTMLElement {
           if (value === 'flow' && !item.steps?.length) item.steps = clone(DEFAULT_STEPS);
           this.render();
         }},
-      haIcon(mdi), el('span', {class: 'effect-name'}, name), el('span', {class: 'effect-about'}, about))));
+      haIcon(mdi), el('span', {class: 'effect-name'}, name))));
     const body = item.effect === 'flow' ? this.flowEditor(item) : this.effectSettings(item);
     return [
-      el('h2', {}, 'Effect'),
+      el('div', {class: 'parts-head'}, el('h2', {}, 'Effect'),
+        help(EFFECTS.map(([, name, , about]) => `${name}: ${about}.`).join(' '))),
       cards,
-      item.effect === 'native' ? null : this.preview(item),
       body,
     ];
   }
@@ -1311,14 +1408,17 @@ class LightSequencerPanel extends HTMLElement {
     };
     this._restartPreview = () => players.fill(null);
     requestAnimationFrame(tick);
-    return el('div', {class: 'preview-row'}, el('span', {class: 'preview-label'}, 'Preview'), box);
+    return box;
   }
 
   changed() { if (this._restartPreview) this._restartPreview(); }
 
   // A titled box of settings.
   section(title, ...children) {
-    return el('section', {class: 'group'}, el('h3', {}, title), ...children);
+    const flat = children.flat(Infinity).filter(Boolean);
+    const notes = flat.filter(node => node.classList?.contains('note')).map(node => node.textContent);
+    return el('section', {class: 'group'}, el('h3', {}, title, notes.length ? help(notes.join(' ')) : null),
+      ...flat.filter(node => !node.classList?.contains('note')));
   }
 
   // ---- flow: your own colours, in order ----------------------------------------------------
@@ -1347,7 +1447,7 @@ class LightSequencerPanel extends HTMLElement {
     return [
       this.section('Colours, in order',
         el('div', {class: 'note'}, 'The light fades into each colour, stays on it, then fades into the next. '
-          + 'Pick a colour below to change it.'),
+          + 'Pick a colour to change it.'),
         strip, total, board, pointPanel),
       this.section('Timing',
         el('div', {class: 'note'}, 'Set the same fade and stay for every colour at once.'),
@@ -1516,7 +1616,7 @@ class LightSequencerPanel extends HTMLElement {
             ? this.paletteEditor(p.colors, 2)
             : two(num('saturation', 'Saturation', 0, 100, 1, '%', 'slider', 'Lower gives softer, paler colours.'))),
         this.section('Speed and brightness',
-          note('In a group set to “one after another”, each light is a step behind the previous one, so the colours travel along the group.'),
+          note('In a sequence part set to “one after another”, each light is a step behind the previous one, so the colours travel along the lights.'),
           two(num('period', 'Time per round', 3, 3600, 1, 's'),
             pick('direction', 'Direction', p.source === 'colors'
               ? [{value: 'forward', label: 'In order'}, {value: 'reverse', label: 'Backwards'}]
@@ -1570,7 +1670,7 @@ class LightSequencerPanel extends HTMLElement {
         this.section('Colour', colorBox(p.color)),
         this.section('Flashes',
           note('Flashes, then puts the lights back as they were. Good for doorbells and alerts: make it a system '
-            + 'sequence and start it from an automation. Bulbs take only a few commands a second, so 0.3 s is the fastest.'),
+            + 'effect and start it from an automation. Bulbs take only a few commands a second, so 0.3 s is the fastest.'),
           two(num('flashes', 'Flashes', 1, 100, 1, ''), num('brightness', 'Brightness', 1, 100, 1, '%', 'slider'),
             num('on', 'On time', 0.3, 10, 0.1, 's'), num('off', 'Off time', 0.3, 10, 0.1, 's')))],
       native: () => this.section('Built-in effect', ...this.nativeForm(item)),
@@ -1615,13 +1715,12 @@ class LightSequencerPanel extends HTMLElement {
 
   nativeForm(item) {
     const p = item.params;
-    const lights = item.lights.length ? item.lights : Object.keys(this._hass.states).filter(e => e.startsWith('light.'));
+    const lights = Object.keys(this._hass.states).filter(e => e.startsWith('light.'));
     const effects = [...new Set(lights.flatMap(e => this._hass.states[e]?.attributes?.effect_list || []))]
       .filter(e => e && e !== 'None' && e !== 'off').sort((a, b) => a.localeCompare(b));
     return [
       el('div', {class: 'note'}, 'Starts an effect built into the lights themselves (Hue, WLED, LIFX, Govee and others). '
-        + 'These are often the smoothest, because the light plays them on its own.'
-        + (item.lights.length ? ' The list shows the effects of the paired lights.' : ' Pair lights below to list only their effects.')),
+        + 'These are often the smoothest, because the light plays them on its own.'),
       el('div', {class: 'fields two'},
         effects.length
           ? this.sel({select: {mode: 'dropdown', custom_value: true, options: effects}}, p.effect || '',
@@ -1665,88 +1764,6 @@ class LightSequencerPanel extends HTMLElement {
     return box;
   }
 
-  groupSequenceForm(item) {
-    const group = this.data.light_groups[item.group_id];
-    return [
-      el('div', {class: 'fields'},
-        this.sel({select: {mode: 'dropdown', options: this.list('light_sequences').map(s => ({value: s.id, label: s.name}))}},
-          item.light_sequence, v => { item.light_sequence = v; }, {label: 'Light sequence', required: true}),
-        this.sel({select: {mode: 'list', options: [{value: 'sync', label: 'All together, in sync'},
-          {value: 'stagger', label: 'One after another (chase)'}]}}, item.mode === 'stagger' ? 'stagger' : 'sync',
-        v => { item.mode = v || 'sync'; this.render(); }, {label: 'Members play', required: true}),
-        item.mode === 'stagger' ? this.sel({number: {min: 0, max: 3600, step: 0.05, mode: 'box', unit_of_measurement: 's'}},
-          item.offset, v => { item.offset = Number(v) || 0; }, {label: 'Delay between lights'}) : null),
-      group ? el('div', {class: 'note'}, `Order: ${group.lights.map(e => this.lightName(e)).join(' → ')}`) : null,
-    ];
-  }
-
-  roomSequenceForm(item) {
-    const set = (key, v) => { if (v) item.assignments[key] = v; else delete item.assignments[key]; };
-    const picks = [
-      ...this.groupsIn(item.area_id).map(group => this.choose(this.list('group_sequences').filter(s => s.group_id === group.id),
-        item.assignments[`group:${group.id}`], v => set(`group:${group.id}`, v), `${group.name} (light group)`)),
-      ...this.lightsIn(item.area_id).map(light => this.choose(this.lightSequencesFor(light.entity_id),
-        item.assignments[`light:${light.entity_id}`], v => set(`light:${light.entity_id}`, v), light.name)),
-    ];
-    return [
-      el('h2', {}, `In ${this.area(item.area_id)?.name || 'this room'}`),
-      el('div', {class: 'note'}, 'A light’s own choice wins over its group’s.'),
-      picks.length ? el('div', {class: 'fields two'}, picks) : el('div', {class: 'empty'}, 'This room has no lights.'),
-    ];
-  }
-
-  roomPicks(areas, rooms) {
-    const picks = areas.map(areaId => this.area(areaId)).filter(Boolean).map(area => this.choose(
-      this.list('room_sequences').filter(s => s.area_id === area.id), rooms[area.id],
-      v => { if (v) rooms[area.id] = v; else delete rooms[area.id]; }, area.name));
-    return picks.length ? el('div', {class: 'fields two'}, picks) : el('div', {class: 'empty'}, 'No rooms.');
-  }
-
-  roomGroupSequenceForm(item) {
-    const group = this.roomGroup(item.room_group);
-    return [el('h2', {}, `Rooms in ${group?.name || 'this group'}`), this.roomPicks(group?.areas || [], item.rooms)];
-  }
-
-  houseSequenceForm(item) {
-    const groups = this.data.room_group_list.filter(g => this.list('room_group_sequences').some(s => s.room_group === g.id));
-    const parts = item.parts;
-    const rooms = {};
-    for (const [key, value] of Object.entries(parts)) if (key.startsWith('room:')) rooms[key.slice(5)] = value;
-    const roomRows = this.roomPicks(this.data.areas.map(a => a.id), new Proxy(rooms, {
-      set: (target, area, value) => { target[area] = value; parts[`room:${area}`] = value; return true; },
-      deleteProperty: (target, area) => { delete target[area]; delete parts[`room:${area}`]; return true; },
-    }));
-    return [
-      el('h2', {}, 'Room groups'),
-      groups.length ? el('div', {class: 'fields two'}, groups.map(g => this.choose(
-        this.list('room_group_sequences').filter(s => s.room_group === g.id), parts[`room_group:${g.id}`],
-        v => { if (v) parts[`room_group:${g.id}`] = v; else delete parts[`room_group:${g.id}`]; }, g.name)))
-        : el('div', {class: 'note'}, 'No room group has a sequence yet.'),
-      el('h2', {}, 'Rooms'),
-      el('div', {class: 'note'}, 'A room’s own choice wins over its room group’s.'),
-      roomRows,
-    ];
-  }
-
-  lightGroupForm(item) {
-    return [
-      el('h2', {}, 'Shown in room'),
-      el('div', {class: 'fields', style: 'margin-top:0'},
-        this.sel({area: {}}, item.area_id || null, v => { item.area_id = v || null; },
-          {label: 'Shown in room', helper: 'Room sequences can use the groups shown in their room.', required: false}),
-        this.lightPicker(item.lights, v => { item.lights = v; }, 'Members',
-          'Members can be in any room. Their order is the chase order.')),
-    ];
-  }
-
-  roomGroupForm(item) {
-    return [
-      el('div', {class: 'fields'},
-        this.sel({area: {multiple: true}}, item.areas.slice(), v => { item.areas = Array.isArray(v) ? v : []; },
-          {label: 'Rooms', helper: 'Floors from Home Assistant are already offered as room groups.', required: false})),
-    ];
-  }
-
   // ---- render ----------------------------------------------------------------------------
   render() {
     const root = this.shadowRoot;
@@ -1759,6 +1776,7 @@ class LightSequencerPanel extends HTMLElement {
     this._strip = null;
     this._onStep = null;
     this._focusSearch = null;
+    this.refreshPlan = () => {};
     root.append(el('style', {}, CSS + SHELL_CSS));
     if (!this.data) {
       root.append(this.mainToolbar(), el('div', {class: 'content'}, el('div', {class: 'wrap'},
@@ -1770,13 +1788,13 @@ class LightSequencerPanel extends HTMLElement {
       root.append(this.editorToolbar(), el('div', {class: 'content'}, this.editorView()),
         el('button', {class: 'fab', type: 'button', onclick: () => this.save()}, icon('save'), 'Save'));
     } else {
-      const view = {play: () => this.playView(), sequences: () => this.sequencesView(), groups: () => this.groupsView()}[this.tab]();
-      root.append(this.mainToolbar(), el('div', {class: 'content'}, el('div', {class: 'wrap'}, view)));
-      if (this.canEdit && this.tab !== 'groups') {
-        root.append(el('button', {class: 'fab', type: 'button', onclick: () => this.addSequenceDialog()}, icon('plus'), 'Add sequence'));
-      }
-      if (this.canEdit && this.tab === 'groups') {
-        root.append(el('button', {class: 'fab', type: 'button', onclick: () => this.addGroupDialog()}, icon('plus'), 'Add group'));
+      const view = this.tab === 'play' ? this.playView() : this.listView(this.tab);
+      root.append(this.mainToolbar(), el('div', {class: 'content'}, el('div', {class: `wrap${this.tab === 'play' ? ' wide' : ''}`}, view)));
+      if (this.canEdit) {
+        const [label, onclick] = this.tab === 'play' ? ['Add', () => this.addDialog()]
+          : [`Add ${KINDS[this.tab].name.toLowerCase()}`, () => (this.tab === 'sequences' && !this.list('effects').length
+            ? this.toast('Add an effect first.') : this.newItem(this.tab))];
+        root.append(el('button', {class: 'fab', type: 'button', onclick}, icon('plus'), label));
       }
       this.paintLamps();
     }

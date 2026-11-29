@@ -175,16 +175,14 @@ def test_stop_nothing_running_is_harmless():
 
 
 def test_resolved_plans_from_the_model_play():
-    """End to end without HA: a room sequence from the Library drives the engine."""
+    """End to end without HA: a sequence from the Library drives the engine."""
     async def main():
         t = model.Topology(light_areas={"light.a": "r", "light.b": "r"}, areas={"r": {"name": "R"}})
         lib = model.Library()
-        light = lib.save("light_sequences", {"name": "Blink", "loop": True, "steps": [
+        light = lib.save("effects", {"name": "Blink", "loop": True, "steps": [
             {"mode": "hs", "hs": [5, 50], "transition": 0, "hold": model.MIN_LOOP_SECONDS}]}, t)
-        group = lib.save("light_groups", {"name": "G", "lights": ["light.a", "light.b"], "area_id": "r"}, t)
-        chase = lib.save("group_sequences", {"name": "Chase", "group_id": group["id"], "light_sequence": light["id"],
-                                             "mode": "stagger", "offset": TICK}, t)
-        room = lib.save("room_sequences", {"name": "Room", "area_id": "r", "assignments": {f"group:{group['id']}": chase["id"]}}, t)
+        room = lib.save("sequences", {"name": "Room", "parts": [
+            {"effect": light["id"], "areas": ["r"], "mode": "stagger", "offset": TICK}]}, t)
         io = FakeIO(**{"light.a": "a0", "light.b": "b0"})
         eng = engine.Engine(io)
         eng.start(lib.resolve(room["id"], t), "u")
@@ -206,7 +204,7 @@ class AnyIO(FakeIO):
 
 def effect(effect_name, params, name="fx"):
     library = model.Library()
-    return library.save("light_sequences", {"name": name, "effect": effect_name, "params": params},
+    return library.save("effects", {"name": name, "effect": effect_name, "params": params},
                         model.Topology(light_areas={}))
 
 

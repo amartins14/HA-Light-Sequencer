@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Light Sequencer",
-        "description": "Adds a Sequences panel to the sidebar for building light sequences for lights, light groups, rooms, room groups and the whole house, and a Sequences section to every light's popup."
+        "description": "Adds a Sequences panel to the sidebar for building light effects and the sequences that play them on lights, rooms, floors or the whole house, and a Sequences section to every light's popup."
       }
     },
     "abort": {
@@ -14,15 +14,15 @@
   "services": {
     "start": {
       "name": "Start sequence",
-      "description": "Starts a sequence as the user who calls it. Lights it covers stop any other sequence first.",
+      "description": "Starts an effect or a sequence as the user who calls it. Lights it covers stop any other sequence first.",
       "fields": {
         "sequence_id": {
           "name": "Sequence",
-          "description": "The sequence to start: its ID from the Sequences panel, or its exact name."
+          "description": "The effect or sequence to start: its ID from the Sequences panel, or its exact name."
         },
         "entity_id": {
           "name": "Lights",
-          "description": "For a light sequence: the lights to play it on. Defaults to its paired lights."
+          "description": "For an effect: the lights to play it on. For a sequence: plays it only on these of its lights."
         }
       }
     },

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (2026-11-29)
+
+Fewer ideas to learn: **effects** and **sequences** replace the five sequence levels and the two kinds of group.
+
+- **Effect:** what a light does (Flow, Colour loop, Breathe, Candle, Twinkle, Sunrise, Strobe, Built-in). It isn't tied to any lights. Every light's popup offers every effect.
+- **Sequence:** a list of parts. Each part plays one effect on some lights, rooms, floors or the whole house, *together* or *one after another*. A part can instead play another sequence. Where parts cover the same light, the more specific one wins (light, then room, then floor, then house); on a tie, the later part wins.
+- **No more light groups or room groups.** A part lists its lights in chase order, and floors are picked directly.
+- **Automatic upgrade:** existing sequences are converted on first start and keep their IDs, so automations keep working. The old data is kept in `.storage/light_sequencer.data.v1_backup`. Select entities follow where a sequence belongs: the ones for light groups and custom room groups go away.
+- **Panel:** *Play*, *Sequences* and *Effects* tabs, with the Groups tab gone. The sequence editor shows **What plays where**: every light, its effect and which part won it.
+- **Space and text:**
+  - On wide screens, the editors use two columns: the effect preview and *What plays where* sit beside the settings. Room cards fill a wider grid.
+  - Explanations moved behind a small **?** next to the setting. It shows on hover; on touch screens a tap shows it until the next tap or a scroll.
+
 ## 0.6.0 (2026-11-29)
 
 A new Sequences panel, laid out like Home Assistant's own settings pages.

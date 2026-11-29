@@ -1,14 +1,14 @@
 // Light Sequencer: adds a "Sequences" section to Home Assistant's own light popup (more-info).
-// Pick a level (this light, its groups, its room, its room groups, the house) and play or stop
-// the sequences that exist there for this light. Loaded for every user; the server only offers
-// what the user may control.
+// Pick where (this light, its room, its floor, the house) to play or stop the sequences that
+// cover this light, or pick Effects to play any effect on this light alone. Loaded for every
+// user; the server only offers what the user may control.
 //
 // Defensive by design: it hooks the popup's light element (`more-info-light`) through Lit's
 // public `updated` lifecycle and appends one element to its shadow root. If HA renames that
 // element, changes how it renders, or the server doesn't answer, it adds nothing and logs once.
 const TAG = 'more-info-light';
 const SECTION = 'light-sequencer-section';
-const LEVEL_LABEL = {light: 'This light', group: 'Group', room: 'Room', room_group: 'Room group', house: 'House'};
+const LEVEL_LABEL = {light: 'This light', room: 'Room', floor: 'Floor', house: 'House', effect: 'Effects'};
 const PLAY = 'M8,5.14V19.14L19,12.14L8,5.14Z';
 const STOP = 'M18,18H6V6H18V18Z';
 let warned = false;
@@ -120,7 +120,7 @@ class LightSequencerSection extends HTMLElement {
     const canControl = this._data.can_control !== false;
     const chips = levels.map(l => `<button class="chip" data-pick="${escapeHtml(key(l))}" aria-pressed="${key(l) === this._pick}"
       title="${escapeHtml(LEVEL_LABEL[l.level])}: ${escapeHtml(l.name)}"><small>${escapeHtml(LEVEL_LABEL[l.level])}</small>${
-      l.level === 'light' || l.level === 'house' ? '' : escapeHtml(l.name)}</button>`).join('');
+      ['light', 'house', 'effect'].includes(l.level) ? '' : escapeHtml(l.name)}</button>`).join('');
     const rows = level.sequences.map(s => {
       const playing = s.running.length > 0;
       return `<div class="row"><span class="name">${escapeHtml(s.name)}${
@@ -132,18 +132,19 @@ class LightSequencerSection extends HTMLElement {
     }).join('');
     this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="wrap"><h3>Sequences</h3>
       <div class="levels" role="group" aria-label="Level">${chips}</div>${rows}
-      ${canControl ? '' : '<div class="note">You can see these sequences but not start them.</div>'}
+      ${canControl ? '' : '<div class="note">View only.</div>'}
       ${this._error ? `<div class="err" role="alert">${escapeHtml(this._error)}</div>` : ''}</div>`;
     this.shadowRoot.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
       this._pick = b.dataset.pick; this.render();
     }));
     this.shadowRoot.querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => {
       const message = {type: 'light_sequencer/start', sequence_id: b.dataset.play};
-      if (level.level === 'light') message.entity_ids = [this._entityId]; // On this light only.
+      if (level.level === 'effect') message.entity_ids = [this._entityId]; // On this light only.
       this.act(message);
     }));
     this.shadowRoot.querySelectorAll('[data-stop]').forEach(b => b.addEventListener('click', () => {
-      this.act({type: 'light_sequencer/stop', sequence_id: b.dataset.stop});
+      this.act(level.level === 'effect' ? {type: 'light_sequencer/stop', entity_ids: [this._entityId]}
+        : {type: 'light_sequencer/stop', sequence_id: b.dataset.stop});
     }));
   }
 }

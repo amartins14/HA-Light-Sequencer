@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.6.0-18BCF2?style=for-the-badge" alt="Version 0.6.0">
+  <img src="https://img.shields.io/badge/version-0.7.0-18BCF2?style=for-the-badge" alt="Version 0.7.0">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -18,17 +18,19 @@
   <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=light_sequencer"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add the Light Sequencer integration"></a>
 </p>
 
-Light effects and sequences for Home Assistant at five nested levels: **light**, **light group**, **room**, **room group** and **house**. Home Assistant plays them itself. You build them in a **Sequences** sidebar panel and start them from each light's own popup.
+Light effects and sequences for Home Assistant, from one lamp to the whole house. Home Assistant plays them itself. You build them in a **Sequences** sidebar panel and start them from it or from each light's own popup.
 
-- **Light sequence:** one of eight [effects](#effects): your own colours one after another (*Flow*), or a colour loop, breathe, candle, twinkle, sunrise, strobe or one of the light's built-in effects.
-- **Light group:** a set of lights. A group sequence plays one light sequence on every member, either in sync or staggered by an offset for chase effects.
-- **Room** (a Home Assistant area): a room sequence picks a sequence for each light and light group in the room.
-- **Room group:** groups of rooms you define, plus every Home Assistant floor as a ready-made group. A room group sequence picks a room sequence per room.
-- **House:** picks room group sequences and room sequences across the house.
+There are two things to build:
 
-Where two parts of one sequence cover the same light, the more specific choice wins: a light's own choice beats its group's, and a room's beats its room group's.
+- **Effect:** what a light does. It is one of eight [effects](#effects): your own colours one after another (*Flow*), or a colour loop, breathe, candle, twinkle, sunrise, strobe or one of the light's built-in effects. An effect isn't tied to any lights. Any light can play it from its popup.
+- **Sequence:** where effects play. A sequence is a short list of **parts**, and each part reads as one sentence:
+  > *These lights, rooms, floors or the whole house* play *this effect*, *together* or *one after another*.
 
-> Status: early (0.6). Every colour setting takes a colour (Home Assistant's colour wheel) or a white (its colour temperature slider), with quick picks of both. Each light sequence shows a live preview while you edit it.
+  A part can also play **another sequence**, so a house sequence can be built from room sequences.
+
+Where two parts cover the same light, the more specific choice wins: a light beats its room, a room beats its floor, and a floor beats the whole house. On a tie, the later part wins.
+
+> Status: early (0.7). Every colour setting takes a colour (Home Assistant's colour wheel) or a white (its colour temperature slider), with quick picks of both. Each light sequence shows a live preview while you edit it.
 
 ## Install
 
@@ -44,23 +46,38 @@ Requires Home Assistant **2026.10** or newer.
 
 It is laid out like Home Assistant's own settings pages, in three tabs:
 
-- **Play:** a card for each room, grouped by floor, with its sequences as buttons. Press one to play it and again to stop it. The room's lights are listed with their current colour; pick one to open its controls. Whole-house and room-group sequences sit at the top, floor sequences next to each floor. *Stop all* stops everything.
-- **Sequences:** every sequence in one searchable list, with filters by what it plays on. Pick a row to edit it; ▶ plays it.
-- **Groups:** light groups and room groups. Home Assistant floors work as room groups without setting anything up.
+- **Play:** room cards in a grid, grouped by floor. Each card shows the sequences that belong to that room as buttons: press one to play it, and press it again to stop it. The room's lights are listed with their current colour; pick one to open its controls. Floor sequences sit next to each floor, and whole-house sequences at the top. A room card's **+** starts a new sequence for that room. *Stop all* stops everything.
+- **Sequences:** every sequence in one searchable list, showing where it belongs. Pick a row to edit it; ▶ plays it.
+- **Effects:** every effect in one searchable list.
 
-*Add sequence* asks what it should light: *Lights*, *A light group*, *A room*, *Several rooms or a floor* or *The whole house*. Each opens a full-page editor with *Save*, and *Play*, *Duplicate* and *Delete* at the top.
+A sequence belongs where its lights are: on one light, in one room, on one floor, or else the whole house. That decides its place on the Play tab, in light popups, and which select entity it is on.
 
-Every user has the panel in the sidebar; an admin can hide it per user (*Settings → People*, or a page-access tool such as Access Manager). Only admins create, edit and delete. Other users see only the rooms, groups, lights and sequences that cover lights they can read, without system sequences, and can play and stop them.
+The editors take the full page, with *Save*, and *Play*, *Duplicate* and *Delete* at the top:
 
-Bigger sequences are built from smaller ones:
-1. **Lights:** pick an [effect](#effects), for example a colour loop or your own colours one after another. *Plays on* sets its lights; leave it empty to offer it on every light, from the light's popup.
-2. **Groups tab → Add group → Light group:** add the members. Their order is the chase order.
-3. **A light group:** pick the group and a *Lights* sequence, then *in sync* or *one after another*.
-4. **A room:** choose a sequence for each light and group in it.
-5. **Several rooms or a floor:** choose a room sequence per room.
-6. **The whole house:** choose sequences for floors, room groups and rooms.
+- **Effect:** the effect and its settings, with a live preview next to them.
+- **Sequence:** its parts, with a **What plays where** list next to them. That list shows every light the sequence reaches, its effect and which part won it.
 
-An item that another sequence still uses can't be deleted. The panel names what uses it.
+On wide screens the preview and the *What plays where* list sit in a second column. On phones everything is one column. Explanations sit behind the small **?** next to a setting: hover over it, or tap it on a touch screen.
+
+Every user has the panel in the sidebar; an admin can hide it per user (*Settings → People*, or a page-access tool such as Access Manager). Only admins create, edit and delete. Other users see the effects, plus the sequences that cover lights they can read, trimmed to those lights and without system ones. They can play and stop them.
+
+To build one:
+1. **Effects tab → Add effect:** pick an [effect](#effects), for example a colour loop or your own colours one after another.
+2. **Sequences tab → Add sequence:** for each part, pick the effect and where it plays, *together* or *one after another*. With *one after another*, the lights start in the order they are listed, then each room's lights, each floor's, and the rest of the house.
+3. Add more parts for other places or other effects, or a part that plays another sequence.
+
+An effect or sequence that another sequence still uses can't be deleted. The panel names what uses it.
+
+### Upgrading from 0.6 or earlier
+
+The five sequence levels, light groups and room groups are converted once, automatically, the first time 0.7 starts. The old data is kept untouched in `.storage/light_sequencer.data.v1_backup`. Every ID keeps working, so automations don't need changing:
+
+- A light sequence becomes an effect with the same ID. If it was paired with lights, its ID goes to a new sequence that plays the effect on those lights.
+- A light group sequence becomes a sequence with one part: the group's lights, in the same order and timing.
+- A room, room group (or floor) and house sequence becomes a sequence with the same choices. A light's own choice still beats its group's, and a room's still beats its room group's.
+- Light groups and room groups are copied into the parts that used them, and don't exist on their own any more. Floors are picked directly.
+
+Select entities now follow where a sequence belongs. The ones for the house, rooms, floors and lights keep their entity IDs. Those for light groups and custom room groups are removed. A sequence that only covers one room or one light moves to that room's or light's entity.
 
 ### Effects
 
@@ -75,17 +92,17 @@ An item that another sequence still uses can't be deleted. The panel names what 
 | **Strobe** | Flashes a colour a few times, then puts the lights back. Made for doorbells and alerts. | Colour, brightness, flashes, on and off time (0.3 s at least). |
 | **Built-in effect** | Starts an effect the light has itself (Hue, WLED, LIFX, Govee and others), from its effect list. | Effect, brightness, duration (or until stopped). |
 
-**In a group:** with *one after another*, looping effects (Flow with loop, Colour loop, Breathe) start on every light at once, each light that many seconds behind the previous one. Colours then travel along the group. Effects that play once start one light after another instead. Candle and Twinkle are random per light anyway.
+**One after another:** in a sequence part set to *one after another*, looping effects (Flow with loop, Colour loop, Breathe) start on every light at once, each light that many seconds behind the previous one. Colours then travel along the lights. Effects that play once start one light after another instead. Candle and Twinkle are random per light anyway.
 
 **Speed:** smart bulbs take only a few commands a second, and Zigbee networks slow down when many lights get commands at once. The generated effects lean on each bulb's own fades and send at most about one command a second per light (Candle and Strobe up to about three).
 
-### System sequences
+### System effects and sequences
 
-Turn on **System sequence** in any sequence's editor for sequences that only automations should start, such as a doorbell strobe. A system sequence isn't offered in light popups and gets no select entity, but `light_sequencer.start` plays it like any other. The panel marks it *System*.
+Turn on **Only for automations** in an editor for effects and sequences that only automations should start, such as a doorbell strobe. They aren't offered in light popups or on the Play tab, and get no select entity, but `light_sequencer.start` plays them like any other. The panel marks them *System*.
 
 ### The light popup (everyone)
 
-Open any light, from a dashboard or anywhere else. Below the controls, a **Sequences** section lists the levels that have a sequence covering that light: *This light*, its *Group*s, its *Room*, its *Room group*s and *House*. Pick a level, then press ▶ or ■. *Playing here* marks what currently drives this light.
+Open any light, from a dashboard or anywhere else. Below the controls, a **Sequences** section lists the sequences that cover that light, by where they belong: *This light*, its *Room*, its *Floor* and *House*. *Effects* lists every effect, to play on this light alone. Pick one of these, then press ▶ or ■. *Playing here* marks what currently drives this light.
 
 Users see the section only for lights they can read. An admin plays a sequence on all its lights. Other users play it only on the lights they can control and the rest are left alone; a sequence with none of their lights is refused. Stopping works the same way: a non-admin stops a sequence only on their own lights.
 
@@ -93,7 +110,7 @@ The section extends Home Assistant's own popup. It hooks the `more-info-light` e
 
 ### Actions and entities
 
-- `light_sequencer.start`: `sequence_id`, either the ID shown at the top of each sequence's editor or the sequence's exact name (any case), plus optional `entity_id` for a light sequence (defaults to its paired lights). Returns `run_id`.
+- `light_sequencer.start`: `sequence_id`, an effect's or sequence's ID (shown in its editor) or its exact name (any case), plus `entity_id`. For an effect, `entity_id` gives the lights to play it on. For a sequence it is optional: given, the sequence plays only on those of its lights. Returns `run_id`.
 
   ```yaml
   action: light_sequencer.start
@@ -102,7 +119,7 @@ The section extends Home Assistant's own popup. It hooks the `more-info-light` e
     entity_id: light.hallway
   ```
 - `light_sequencer.stop`: `run_id`, `sequence_id` (ID or name) or `entity_id` (stops only those lights). With nothing given, it stops everything.
-- **Select entities** (`select.<target>_sequence`): one each for the house, every room group, room and light group that has sequences, and every light paired with a light sequence. System sequences are left out. The state is the sequence playing there, or *Off*. Choosing an option starts it, and *Off* stops it. Attributes: `level`, `target`, `run_id`, `lights`.
+- **Select entities** (`select.<target>_sequence`): one for the house, plus one for every floor, room and light that has sequences belonging to it. System sequences are left out. The state is the sequence playing there, or *Off*. Choosing an option starts it, and *Off* stops it. Attributes: `level`, `target`, `run_id`, `lights`.
 
 ## How it plays
 
@@ -120,8 +137,8 @@ docker run --rm -v "$PWD:/work" -w /work --entrypoint sh ghcr.io/home-assistant/
   -c "pip install pytest && python -m pytest tests"
 ```
 
-- `tests/test_model.py` and `tests/test_engine.py` cover the levels, validation, resolution, conflicts, snapshots and restore. They need no Home Assistant.
-- `tests/test_ha.py` boots a real Home Assistant with test lights (`tests/fake_light`). It sets the integration up through its config flow, builds every level through the websocket API, checks permissions, the select entities and the actions, then reloads and unloads. It is skipped when Home Assistant isn't installed.
+- `tests/test_model.py` and `tests/test_engine.py` cover effects, sequences and their parts, validation, which part wins a light, where a sequence belongs, the migration from 0.6, conflicts, snapshots and restore. They need no Home Assistant.
+- `tests/test_ha.py` boots a real Home Assistant with test lights (`tests/fake_light`). It starts from a 0.6 store, which is converted on setup, then sets the integration up through its config flow and builds effects and sequences through the websocket API. It then checks permissions, the select entities and the actions, and finally reloads and unloads. It is skipped when Home Assistant isn't installed.
 
 CI runs these on Home Assistant 2026.10.1 and 2026.11.3, plus hassfest and the HACS check. Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md).
 

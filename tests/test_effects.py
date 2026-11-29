@@ -12,8 +12,8 @@ SequenceError = model.SequenceError
 
 
 def save(library, effect, params=None, **extra):
-    return library.save("light_sequences", {"name": f"{effect} {len(library.data['light_sequences'])}",
-                                            "effect": effect, "params": params or {}, **extra}, topo())
+    return library.save("effects", {"name": f"{effect} {len(library.data['effects'])}",
+                                   "effect": effect, "params": params or {}, **extra}, topo())
 
 
 def take(sequence, n, seed=1, phase=0.0):
@@ -38,7 +38,7 @@ def test_effects_are_validated():
     assert loop["loop"] is True and loop["steps"] == [] and loop["params"]["period"] == 30
     strobe = save(library, "strobe", on_finish="keep")
     assert strobe["on_finish"] == "restore" and strobe["loop"] is False
-    flow = library.save("light_sequences", {"name": "Old style", "steps": [RED]}, topo())
+    flow = library.save("effects", {"name": "Old style", "steps": [RED]}, topo())
     assert flow["effect"] == "flow" and flow["system"] is False
 
 
@@ -115,7 +115,7 @@ def test_native_effect_runs_once_or_until_stopped():
 
 
 def test_looping_flow_can_start_part_way():
-    flow = model.Library().save("light_sequences", {"name": "F", "loop": True, "steps": [
+    flow = model.Library().save("effects", {"name": "F", "loop": True, "steps": [
         {**RED, "hs": [0, 100], "transition": 1, "hold": 1}, {**RED, "hs": [120, 100], "transition": 1, "hold": 1}]}, topo())
     first, second = take(flow, 2, phase=2.5)
     assert first["hs"][0] == 120 and first["transition"] == 0.5 and first["hold"] == 1
@@ -125,11 +125,12 @@ def test_looping_flow_can_start_part_way():
 
 def test_system_sequences_are_hidden_from_popups_and_selects(lib):  # noqa: F811
     t = topo()
-    alert = lib.save("light_sequences", {"name": "Doorbell", "effect": "strobe", "system": True}, t)
-    lib.save("room_sequences", {"name": "Alarm", "area_id": "bedroom", "system": True,
-                                "assignments": {"light:light.bed": alert["id"]}}, t)
+    alert = lib.save("effects", {"name": "Doorbell", "effect": "strobe", "system": True}, t)
+    alarm = lib.save("sequences", {"name": "Alarm", "system": True,
+                                   "parts": [{"effect": alert["id"], "lights": ["light.bed"]}]}, t)
     bed = {row["level"]: [s["name"] for s in row["sequences"]] for row in lib.for_light("light.bed", t)}
-    assert "Doorbell" not in bed["light"] and bed["room"] == ["Calm"]
+    assert "Doorbell" not in bed["effect"] and bed["room"] == ["Calm"] and "light" not in bed
+    assert lib.resolve(alarm["id"], t)["plan"] and lib.is_system(alarm["id"])
     targets = {(level, target): ids for level, target, _name, ids in lib.targets(t)}
     assert alert["id"] not in [i for ids in targets.values() for i in ids]
     assert lib.resolve(alert["id"], t, ["light.bed"])["plan"]  # Still playable from actions.
@@ -139,10 +140,10 @@ def test_system_sequences_are_hidden_from_popups_and_selects(lib):  # noqa: F811
 def test_sequences_can_be_found_by_name(lib):  # noqa: F811
     assert lib.lookup(lib.ids["Warm"]) == lib.ids["Warm"]
     assert lib.lookup("  warm ") == lib.ids["Warm"]
-    lib.save("room_sequences", {"name": "Warm", "area_id": "bedroom", "assignments": {"light:light.bed": lib.ids["Warm"]}}, topo())
+    lib.save("sequences", {"name": "Warm", "parts": [{"effect": lib.ids["Warm"], "areas": ["bedroom"]}]}, topo())
     with pytest.raises(SequenceError, match="Several"):
         lib.lookup("Warm")
-    with pytest.raises(SequenceError, match="No sequence"):
+    with pytest.raises(SequenceError, match="No effect or sequence"):
         lib.lookup("Nope")
 
 

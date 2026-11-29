@@ -1,4 +1,5 @@
-"""One select per level and target, showing the sequence playing there ("Off" when none).
+"""One select for the house and for each floor, room and light that sequences belong to,
+showing the sequence playing there ("Off" when none).
 
 Choosing an option starts that sequence as the user who chose it; "Off" stops it and restores
 the lights. Entities follow the stored sequences: added for new targets, removed with the last
@@ -15,11 +16,13 @@ from .const import DOMAIN
 from .model import SequenceError
 
 OFF = "Off"
-LEVEL_ICONS = {"light": "mdi:lightbulb-auto", "group": "mdi:lightbulb-group", "room": "mdi:sofa",
-               "room_group": "mdi:home-floor-1", "house": "mdi:home-lightbulb"}
+LEVEL_ICONS = {"light": "mdi:lightbulb-auto", "room": "mdi:sofa", "floor": "mdi:home-floor-1",
+               "house": "mdi:home-lightbulb"}
 
 
 def _key(level, target):
+    if level == "floor":  # Floors were "room groups" before 0.7; keep their entities.
+        level, target = "room_group", f"floor:{target}"
     return re.sub(r"[^a-z0-9_]+", "_", f"{level}_{target}".lower())
 
 
@@ -98,7 +101,6 @@ class SequenceSelect(SelectEntity):
                 elif run := self._manager.engine.active(self._level, self._target):
                     await self._manager.stop(context, run_id=run.run_id)
                 return
-            entity_ids = [self._target] if self._level == "light" else None
-            await self._manager.start(self._ids[option], context, entity_ids)
+            await self._manager.start(self._ids[option], context)
         except SequenceError as err:
             raise HomeAssistantError(str(err)) from err

@@ -7,6 +7,7 @@ Runs offline in the HA container, e.g.:
     -c "pip install pytest && python -m pytest tests"
 """
 import asyncio
+import json
 from pathlib import Path
 import shutil
 import sys
@@ -118,6 +119,38 @@ async def check(hass):
     guest = await hass.auth.async_create_user("Guest", group_ids=["tv-only"])
     assert owner.is_owner and not guest.is_admin
 
+    # 0.6 and earlier stored five levels of sequences and two kinds of group. Set up with such a
+    # store, as an upgrade would: it is converted to effects and sequences, keeping every ID.
+    step = {"mode": "hs", "hs": [120, 100], "brightness": 60, "transition": 0, "hold": HOLD}
+    flow = {"effect": "flow", "on_finish": "keep", "params": {}, "system": False}
+    old = {
+        "light_sequences": {
+            "ls_pulse": {"id": "ls_pulse", "name": "Pulse", "loop": True, "lights": [], **flow,
+                         "steps": [step, {**step, "hs": [240, 100]}]},
+            "ls_tv": {"id": "ls_tv", "name": "TV warm", "loop": True, "lights": ["light.tv"], **flow, "steps": [
+                {"mode": "color_temp", "kelvin": 2200, "brightness": 30, "transition": 0, "hold": HOLD}]}},
+        "light_groups": {"lg_pair": {"id": "lg_pair", "name": "Living pair", "lights": ["light.sofa", "light.tv"],
+                                     "area_id": living.id}},
+        "room_groups": {"rg_all": {"id": "rg_all", "name": "Everywhere", "areas": [living.id, bedroom.id]}},
+        "group_sequences": {"gs_chase": {"id": "gs_chase", "name": "Chase", "group_id": "lg_pair",
+                                         "light_sequence": "ls_pulse", "mode": "stagger", "offset": 0.1}},
+        "room_sequences": {
+            "rs_party": {"id": "rs_party", "name": "Party", "area_id": living.id,
+                         "assignments": {"group:lg_pair": "gs_chase"}},
+            "rs_night": {"id": "rs_night", "name": "Night", "area_id": bedroom.id,
+                         "assignments": {"light:light.bed": "ls_pulse"}}},
+        "room_group_sequences": {
+            "rgs_evening": {"id": "rgs_evening", "name": "Evening", "room_group": "rg_all",
+                            "rooms": {living.id: "rs_party", bedroom.id: "rs_night"}},
+            "rgs_up": {"id": "rgs_up", "name": "Upstairs", "room_group": f"floor:{first.floor_id}",
+                       "rooms": {bedroom.id: "rs_night"}}},
+        "house_sequences": {"hs_all": {"id": "hs_all", "name": "All", "parts": {"room_group:rg_all": "rgs_evening"}}},
+    }
+    storage = Path(hass.config.path(".storage"))
+    storage.mkdir(exist_ok=True)
+    (storage / "light_sequencer.data").write_text(json.dumps(
+        {"version": 1, "minor_version": 1, "key": "light_sequencer.data", "data": old}))
+
     # Set up through the config flow, as a user would.
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
@@ -128,67 +161,59 @@ async def check(hass):
     assert hass.services.has_service(DOMAIN, "start") and hass.services.has_service(DOMAIN, "stop")
     assert "light-sequencer" in hass.data["frontend_panels"]
     assert hass.states.get("select.house_sequence").state == "Off"
+    assert json.loads((storage / "light_sequencer.data.v1_backup").read_text())["data"] == old
 
     # Anyone may open the panel; only admins edit.
     assert hass.data["frontend_panels"]["light-sequencer"].require_admin is False
-    assert (await ws(hass, guest, "save", collection="light_groups", item={}))["error"] == "unauthorized"
+    assert (await ws(hass, guest, "save", collection="effects", item={}))["error"] == "unauthorized"
     state = await ws(hass, admin, "state")
     assert {l["entity_id"] for l in state["lights"]} == {"light.sofa", "light.tv", "light.bed"}
-    assert {g["id"] for g in state["room_group_list"]} == {f"floor:{ground.floor_id}", f"floor:{first.floor_id}"}
+    assert set(state["sequences"]) == {"ls_tv", "gs_chase", "rs_party", "rs_night", "rgs_evening", "rgs_up", "hs_all"}
+    effects = {e["name"]: e["id"] for e in state["effects"].values()}
+    assert effects["Pulse"] == "ls_pulse" and set(effects) == {"Pulse", "TV warm"}
+    assert state["placement"]["rs_party"] == {"level": "room", "target": living.id, "lights": ["light.sofa", "light.tv"]}
+    assert state["placement"]["hs_all"]["level"] == "house" and state["placement"]["rs_night"]["level"] == "light"
 
     async def save(collection, **item):
         saved = await ws(hass, admin, "save", collection=collection, item=item)
         assert "error" not in saved, saved
         return saved
 
-    step = {"mode": "hs", "hs": [120, 100], "brightness": 60, "transition": 0, "hold": HOLD}
-    pulse = await save("light_sequences", name="Pulse", loop=True, steps=[step, {**step, "hs": [240, 100]}])
-    tv_warm = await save("light_sequences", name="TV warm", lights=["light.tv"], loop=True, steps=[
-        {"mode": "color_temp", "kelvin": 2200, "brightness": 30, "transition": 0, "hold": HOLD}])
-    pair = await save("light_groups", name="Living pair", lights=["light.sofa", "light.tv"], area_id=living.id)
-    chase = await save("group_sequences", name="Chase", group_id=pair["id"], light_sequence=pulse["id"],
-                       mode="stagger", offset=0.1)
-    party = await save("room_sequences", name="Party", area_id=living.id,
-                       assignments={f"group:{pair['id']}": chase["id"]})
-    night = await save("room_sequences", name="Night", area_id=bedroom.id,
-                       assignments={"light:light.bed": pulse["id"]})
-    everywhere = await save("room_groups", name="Everywhere", areas=[living.id, bedroom.id])
-    evening = await save("room_group_sequences", name="Evening", room_group=everywhere["id"],
-                         rooms={living.id: party["id"], bedroom.id: night["id"]})
-    await save("room_group_sequences", name="Upstairs", room_group=f"floor:{first.floor_id}",
-               rooms={bedroom.id: night["id"]})
-    house = await save("house_sequences", name="All", parts={f"room_group:{everywhere['id']}": evening["id"]})
-    bad = await ws(hass, admin, "save", collection="room_sequences",
-                   item={"name": "X", "area_id": bedroom.id, "assignments": {"light:light.tv": pulse["id"]}})
-    assert bad["error"] == "light_sequencer_error" and "not in this room" in bad["message"]
+    # New ones: an effect, and a sequence that plays it on a floor.
+    glow = await save("effects", name="Glow", loop=True, steps=[step])
+    await save("sequences", name="Ground glow", parts=[{"effect": glow["id"], "floors": [ground.floor_id]}])
+    bad = await ws(hass, admin, "save", collection="sequences",
+                   item={"name": "X", "parts": [{"effect": glow["id"], "lights": ["light.nope"]}]})
+    assert bad["error"] == "light_sequencer_error" and "unknown light" in bad["message"]
     await hass.async_block_till_done()
-    for entity_id in ("select.living_sequence", "select.living_pair_sequence", "select.everywhere_sequence",
-                      "select.first_sequence", "select.tv_sequence"):
+    for entity_id in ("select.living_sequence", "select.tv_sequence", "select.bed_sequence", "select.ground_sequence"):
         assert hass.states.get(entity_id).state == "Off", entity_id
-    assert hass.states.get("select.house_sequence").attributes["options"] == ["Off", "All"]
+    assert hass.states.get("select.house_sequence").attributes["options"] == ["Off", "All", "Evening"]
+    assert hass.states.get("select.living_sequence").attributes["options"] == ["Off", "Chase", "Party"]
+    assert hass.states.get("select.bed_sequence").attributes["options"] == ["Off", "Night", "Upstairs"]
 
     # A non-admin sees only what covers lights they can see, trimmed to those lights.
     seen = await ws(hass, guest, "state")
     assert seen["can_edit"] is False and state["can_edit"] is True
     assert [(l["entity_id"], l["can_control"]) for l in seen["lights"]] == [("light.tv", True)]
-    assert [a["id"] for a in seen["areas"]] == [living.id]
-    assert {g["id"] for g in seen["room_group_list"]} == {f"floor:{ground.floor_id}", everywhere["id"]}
-    assert seen["room_groups"][everywhere["id"]]["areas"] == [living.id]
-    assert seen["light_groups"][pair["id"]]["lights"] == ["light.tv"]
-    assert {s["name"] for c in ("light_sequences", "group_sequences", "room_sequences", "room_group_sequences",
-                                "house_sequences") for s in seen[c].values()} ==         {"Pulse", "TV warm", "Chase", "Party", "Evening", "All"}, "Night and Upstairs cover only the bedroom"
-    assert all(s["can_play"] for s in seen["room_sequences"].values())
+    assert [a["id"] for a in seen["areas"]] == [living.id] and [f["id"] for f in seen["floors"]] == [ground.floor_id]
+    assert {s["name"] for s in seen["sequences"].values()} == {"TV warm", "Chase", "Party", "Evening", "All",
+                                                               "Ground glow"}, "Night and Upstairs cover only the bed"
+    assert seen["sequences"]["gs_chase"]["parts"][0]["lights"] == ["light.tv"]
+    assert seen["placement"]["gs_chase"]["lights"] == ["light.tv"]
+    assert all(s["can_play"] for s in seen["sequences"].values()) and set(seen["effects"]) == set(effects.values()) | {glow["id"]}
 
-    # The light's popup: every level that has a sequence covering this light.
+    # The light's popup: the sequences covering this light by where they belong, then the effects.
     popup = await ws(hass, guest, "for_light", entity_id="light.tv")
-    assert [(l["level"], l["name"]) for l in popup["levels"]] == [
-        ("light", "Tv"), ("group", "Living pair"), ("room", "Living"), ("room_group", "Everywhere"), ("house", "House")]
+    assert [(l["level"], l["name"], [s["name"] for s in l["sequences"]]) for l in popup["levels"]] == [
+        ("light", "Tv", ["TV warm"]), ("room", "Living", ["Chase", "Party"]), ("floor", "Ground", ["Ground glow"]),
+        ("house", "House", ["All", "Evening"]), ("effect", "Effects", ["Glow", "Pulse", "TV warm"])]
     assert popup["can_control"] is True
     assert (await ws(hass, guest, "for_light", entity_id="light.bed"))["error"] == "unauthorized"
 
-    # Start the room from the popup as the admin: both living lights play, as the admin.
+    # Start the room from the panel as the admin: both living lights play, as the admin.
     COMMANDS.clear()
-    started = await ws(hass, admin, "start", sequence_id=party["id"])
+    started = await ws(hass, admin, "start", sequence_id="rs_party")
     await asyncio.sleep(HOLD * 1.5)
     assert {c[0] for c in COMMANDS} == {"light.sofa", "light.tv"}
     assert {c[3] for c in COMMANDS} == {admin.id}, "light calls carry the starting user"
@@ -197,31 +222,37 @@ async def check(hass):
     assert hass.states.get("select.living_sequence").state == "Party"
     assert hass.states.get("select.living_sequence").attributes["run_id"] == started["run_id"]
 
-    # A guest may play a light sequence on their own light, which takes it over from the room...
-    mine = await ws(hass, guest, "start", sequence_id=tv_warm["id"])
+    # A guest may play a sequence on their own light, which takes it over from the room...
+    mine = await ws(hass, guest, "start", sequence_id="ls_tv")
     assert "run_id" in mine, mine
     await asyncio.sleep(HOLD)
     assert light(hass, "light.tv")[2] == 2200 and COMMANDS[-1][3] == guest.id
     assert hass.states.get("select.living_sequence").attributes["lights"] == ["light.sofa"]
     # ...but not sequences only on lights they can't control, nor stop those.
-    refused = await ws(hass, guest, "start", sequence_id=night["id"])
+    refused = await ws(hass, guest, "start", sequence_id="rs_night")
     assert refused["error"] == "unauthorized"
     assert (await ws(hass, guest, "stop", run_id=started["run_id"]))["error"] == "unauthorized"
     # Stopping the guest's run restores the TV as it was before the room took it.
     assert (await ws(hass, guest, "stop", run_id=mine["run_id"]))["restored"] == ["light.tv"]
     assert light(hass, "light.tv") == before["light.tv"]
+    # An effect plays on the light it is started on, from the light's popup.
+    effect_run = await ws(hass, guest, "start", sequence_id="ls_pulse", entity_ids=["light.tv"])
+    await asyncio.sleep(HOLD / 2)
+    assert light(hass, "light.tv")[3] is not None
+    assert (await ws(hass, guest, "stop", run_id=effect_run["run_id"]))["restored"] == ["light.tv"]
+    assert light(hass, "light.tv") == before["light.tv"]
 
     # A house sequence started by the guest plays only on the light they control.
     COMMANDS.clear()
-    partial = await ws(hass, guest, "start", sequence_id=house["id"])
+    partial = await ws(hass, guest, "start", sequence_id="hs_all")
     await asyncio.sleep(HOLD)
     run = next(r for r in (await ws(hass, admin, "state"))["runs"] if r["run_id"] == partial["run_id"])
     assert run["lights"] == ["light.tv"] and {c[0] for c in COMMANDS if c[3] == guest.id} == {"light.tv"}
-    assert (await ws(hass, guest, "stop", sequence_id=house["id"]))["restored"] == ["light.tv"]
+    assert (await ws(hass, guest, "stop", sequence_id="hs_all"))["restored"] == ["light.tv"]
     assert light(hass, "light.tv") == before["light.tv"]
 
     # A house sequence takes over the rest; stopping it puts every light back.
-    await hass.services.async_call(DOMAIN, "start", {"sequence_id": house["id"]}, blocking=True,
+    await hass.services.async_call(DOMAIN, "start", {"sequence_id": "hs_all"}, blocking=True,
                                    context=Context(user_id=admin.id))
     await asyncio.sleep(HOLD)
     await hass.async_block_till_done()
@@ -233,15 +264,16 @@ async def check(hass):
     await hass.async_block_till_done()
     assert hass.states.get("select.house_sequence").state == "Off"
 
-    # A system sequence: not in popups or selects, but an automation starts it by name.
-    alert = await save("light_sequences", name="Doorbell flash", effect="strobe", system=True,
-                       lights=["light.tv"], params={"flashes": 1, "on": 0.3, "off": 0.3})
+    # A system effect: not in popups or selects, but an automation starts it by name.
+    alert = await save("effects", name="Doorbell flash", effect="strobe", system=True,
+                       params={"flashes": 1, "on": 0.3, "off": 0.3})
     await hass.async_block_till_done()
     popup = await ws(hass, guest, "for_light", entity_id="light.tv")
     assert "Doorbell flash" not in [s["name"] for level in popup["levels"] for s in level["sequences"]]
     assert "Doorbell flash" not in hass.states.get("select.tv_sequence").attributes["options"]
     COMMANDS.clear()
-    await hass.services.async_call(DOMAIN, "start", {"sequence_id": "doorbell flash"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "start", {"sequence_id": "doorbell flash", "entity_id": "light.tv"},
+                                   blocking=True)
     await asyncio.sleep(1)
     await hass.async_block_till_done()
     assert [(c[0], c[1]) for c in COMMANDS[:2]] == [("light.tv", "turn_on"), ("light.tv", "turn_off")]
@@ -249,21 +281,21 @@ async def check(hass):
     assert alert["id"] not in [r["sequence_id"] for r in (await ws(hass, admin, "state"))["runs"]]
 
     # The select entities start and stop too, as the user who picks the option.
-    await hass.services.async_call("select", "select_option", {"entity_id": "select.first_sequence",
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.bed_sequence",
                                                                "option": "Upstairs"}, blocking=True,
                                    context=Context(user_id=admin.id))
     await asyncio.sleep(HOLD / 2)
     assert light(hass, "light.bed")[0] == "on" and COMMANDS[-1][3] == admin.id
     with pytest.raises(Unauthorized):
-        await hass.services.async_call("select", "select_option", {"entity_id": "select.first_sequence",
+        await hass.services.async_call("select", "select_option", {"entity_id": "select.bed_sequence",
                                                                    "option": "Off"}, blocking=True,
                                        context=Context(user_id=guest.id))
-    await hass.services.async_call("select", "select_option", {"entity_id": "select.first_sequence",
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.bed_sequence",
                                                                "option": "Off"}, blocking=True)
     assert light(hass, "light.bed") == before["light.bed"]
 
     # Changing a playing light by hand takes it back: the sequence lets go and leaves it as set.
-    night_run = (await ws(hass, admin, "start", sequence_id=night["id"]))["run_id"]
+    night_run = (await ws(hass, admin, "start", sequence_id="rs_night"))["run_id"]
     await asyncio.sleep(HOLD / 2)
     state = hass.states.get("light.bed")
     hass.states.async_set("light.bed", "on", dict(state.attributes), context=Context())  # a plain report
@@ -277,28 +309,31 @@ async def check(hass):
     await asyncio.sleep(HOLD * 2)
     assert light(hass, "light.bed")[:3] == ("on", 10, 2500), "kept as set, not restored or played on"
     await hass.services.async_call("light", "turn_off", {"entity_id": "light.bed"}, blocking=True)
-    night_run = (await ws(hass, admin, "start", sequence_id=night["id"]))["run_id"]
+    night_run = (await ws(hass, admin, "start", sequence_id="rs_night"))["run_id"]
     await asyncio.sleep(HOLD / 2)
     hass.states.async_set("light.bed", "off", {}, context=Context())  # switched off at the device
     await hass.async_block_till_done()
     assert night_run not in [r["run_id"] for r in (await ws(hass, admin, "state"))["runs"]]
     await hass.services.async_call("light", "turn_off", {"entity_id": "light.bed"}, blocking=True)
 
-    # In-use items can't be deleted; deleting the last room sequence removes its entity.
-    assert "Evening" in (await ws(hass, admin, "delete", collection="room_sequences", item_id=party["id"]))["message"]
-    assert (await ws(hass, admin, "delete", collection="house_sequences", item_id=house["id"])) == {}
+    # In-use items can't be deleted.
+    assert "Evening" in (await ws(hass, admin, "delete", collection="sequences", item_id="rs_party"))["message"]
+    assert "Chase" in (await ws(hass, admin, "delete", collection="effects", item_id="ls_pulse"))["message"]
+    assert (await ws(hass, admin, "delete", collection="sequences", item_id="hs_all")) == {}
 
-    # Stored, and back after a reload; unloading stops sequences and restores the lights.
-    await ws(hass, admin, "start", sequence_id=night["id"])
+    # Stored in the new form, and back after a reload; unloading stops sequences and restores the lights.
+    await ws(hass, admin, "start", sequence_id="rs_night")
     await asyncio.sleep(HOLD / 2)
     assert await hass.config_entries.async_reload(entry.entry_id)
     assert light(hass, "light.bed") == before["light.bed"], "reload restored the playing light"
+    assert json.loads((storage / "light_sequencer.data").read_text())["version"] == 2
     state = await ws(hass, admin, "state")
-    assert set(state["room_sequences"]) == {party["id"], night["id"]} and state["house_sequences"] == {}
+    assert {"rs_party", "rs_night"} <= set(state["sequences"]) and "hs_all" not in state["sequences"]
     assert state["runs"] == []
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not hass.services.has_service(DOMAIN, "start")
     assert "light-sequencer" not in hass.data["frontend_panels"]
+
 
 
 def test_integration_in_home_assistant():

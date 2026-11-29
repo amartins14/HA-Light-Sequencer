@@ -12,10 +12,24 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .engine import Engine, LightIO
-from .model import Library, SequenceError, Topology, service_call
+from .model import Library, SequenceError, Topology, migrate_v1, service_call
 
 _LOGGER = logging.getLogger(__name__)
 STORAGE_KEY = f"{DOMAIN}.data"
+STORAGE_VERSION = 2
+
+
+class LibraryStore(Store):
+    """Version 1 had five sequence levels and two kinds of group; version 2 has effects and
+    sequences. The old data is kept next to it, untouched, before it is changed."""
+
+    async def _async_migrate_func(self, old_major_version, old_minor_version, old_data):
+        if old_major_version < 2:
+            await Store(self.hass, 1, f"{STORAGE_KEY}.v1_backup").async_save(old_data)
+            _LOGGER.info("Light Sequencer: converted sequences to effects and sequences; "
+                         "the old data is kept in %s.v1_backup", STORAGE_KEY)
+            return migrate_v1(old_data)
+        return old_data
 
 
 class HassLightIO(LightIO):
@@ -61,7 +75,7 @@ def topology(hass):
 class Manager:
     def __init__(self, hass):
         self.hass = hass
-        self._store = Store(hass, 1, STORAGE_KEY)
+        self._store = LibraryStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self.library = Library()
         self.engine = Engine(HassLightIO(hass), on_change=self.changed)
         self._listeners = set()

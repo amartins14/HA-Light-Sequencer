@@ -1,6 +1,6 @@
 """Websocket API for the panel and the light popup.
 
-Anyone may see and play sequences, limited to the lights their permissions let them see and
+Anyone may see and play effects and sequences, limited to the lights their permissions let them see and
 control; only admins create, edit and delete."""
 import copy
 
@@ -35,40 +35,23 @@ def _visible_runs(manager, user):
 
 
 def _for_user(manager, user, topo, data):
-    """The library as a non-admin sees it: only what covers lights they can see, trimmed to those
-    lights, without system sequences, and each sequence marked with whether they can play it."""
+    """The library as a non-admin sees it: effects (played on lights they pick) and the sequences
+    that cover lights they can see, without system ones, with listed lights trimmed to those they
+    can see, and each sequence marked with whether they can play it."""
     library = manager.library
     seen = {e for e in topo.light_areas if manager.can_read(user, e)}
     data = copy.deepcopy(data)
-    groups = data["light_groups"]
-    for gid, group in list(groups.items()):
-        group["lights"] = [e for e in group["lights"] if e in seen]
-        if not group["lights"]:
-            del groups[gid]
-    for collection in ("light_sequences", "group_sequences", "room_sequences",
-                       "room_group_sequences", "house_sequences"):
-        items = data[collection]
-        for sid, item in list(items.items()):
-            if item.get("system"):
-                del items[sid]
-                continue
-            if collection == "light_sequences" and not item["lights"]:
-                item["can_play"] = True  # Played from a light the user picks.
-                continue
-            try:
-                lights = list(library.resolve(sid, topo)["plan"])
-            except SequenceError:
-                lights = []
-            if not any(e in seen for e in lights):
-                del items[sid]
-                continue
-            item["can_play"] = any(manager.can_control(user, e) for e in lights)
-            if collection == "light_sequences":
-                item["lights"] = [e for e in item["lights"] if e in seen]
-            elif collection == "room_sequences":
-                item["assignments"] = {k: v for k, v in item["assignments"].items()
-                                       if (k.partition(":")[2] in seen if k.startswith("light:")
-                                           else k.partition(":")[2] in groups)}
+    data["effects"] = {k: {**v, "can_play": True} for k, v in data["effects"].items() if not v.get("system")}
+    sequences = data["sequences"]
+    for sid, item in list(sequences.items()):
+        lights = list(library.plan(sid, topo))
+        if item.get("system") or not any(e in seen for e in lights):
+            del sequences[sid]
+            continue
+        item["can_play"] = any(manager.can_control(user, e) for e in lights)
+        for part in item["parts"]:
+            if "lights" in part:
+                part["lights"] = [e for e in part["lights"] if e in seen]
     return data
 
 
@@ -105,20 +88,16 @@ async def ws_state(hass, connection, msg):
               for e, a in sorted(topo.light_areas.items(), key=lambda i: topo.names.get(i[0], i[0]).lower())
               if e in seen]
     areas = {k: v for k, v in topo.areas.items() if admin or k in {l["area_id"] for l in lights}}
-    room_groups = [{"id": k, **v} for k, v in manager.library.room_groups(topo).items()]
-    if not admin:
-        room_groups = [{**g, "areas": [a for a in g["areas"] if a in areas]} for g in room_groups]
-        room_groups = [g for g in room_groups if g["areas"]]
+    floors = {k: v for k, v in topo.floors.items() if admin or any(a["floor_id"] == k for a in areas.values())}
     data = manager.library.data if admin else _for_user(manager, user, topo, manager.library.data)
-    if not admin:
-        data["room_groups"] = {g["id"]: data["room_groups"][g["id"]] | {"areas": g["areas"]}
-                               for g in room_groups if g["id"] in data["room_groups"]}
+    placement = {}
+    for sid in data["sequences"]:
+        level, target = manager.library.placement(sid, topo)
+        placement[sid] = {"level": level, "target": target, "lights": sorted(e for e in manager.library.plan(sid, topo) if e in seen)}
     connection.send_result(msg["id"], {
-        "version": VERSION, "can_edit": admin, **data,
-        "room_group_list": room_groups,
+        "version": VERSION, "can_edit": admin, **data, "placement": placement,
         "areas": sorted(({"id": k, **v} for k, v in areas.items()), key=lambda a: a["name"].lower()),
-        "floors": [{"id": k, **v} for k, v in topo.floors.items()
-                   if admin or any(g["id"] == f"floor:{k}" for g in room_groups)],
+        "floors": [{"id": k, **v} for k, v in floors.items()],
         "lights": lights, "runs": _visible_runs(manager, user)})
 
 
@@ -139,8 +118,7 @@ async def ws_save(hass, connection, msg):
 @_guard
 async def ws_delete(hass, connection, msg):
     manager = _manager(hass)
-    if msg["collection"] in ("light_sequences", "group_sequences", "room_sequences",
-                             "room_group_sequences", "house_sequences"):
+    if msg["item_id"] in manager.library.data[msg["collection"]]:
         await manager.stop(connection.context(msg), sequence_id=msg["item_id"])
     await manager.delete(msg["collection"], msg["item_id"])
     connection.send_result(msg["id"], {})

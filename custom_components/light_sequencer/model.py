@@ -1,20 +1,18 @@
-"""Sequences at five nested levels, and how each one resolves to a per-light plan.
+"""Effects and sequences, and how a sequence resolves to a per-light plan.
 
 No Home Assistant imports: the integration passes a `Topology` (lights, areas, floors) built
 from HA's registries, so these rules are tested without HA.
 
-Levels, from the smallest:
-- light: a light sequence (steps, play once or loop), optionally paired with some lights.
-- group: a light group's sequence plays one light sequence on every member, in sync or
-  staggered (member i starts i × offset seconds later, for chases).
-- room: a room (HA area) sequence assigns a light sequence to lights in the room and a group
-  sequence to light groups placed in it.
-- room_group: a room group (custom list of areas, or an HA floor as `floor:<id>`) sequence
-  picks a room sequence per room.
-- house: picks a room group sequence per room group and a room sequence per room.
+- An effect is what a light does (Flow, Colour loop, Breathe, Candle, ...). It isn't tied to
+  any lights; it plays on whichever lights it is started on.
+- A sequence is where effects play: a list of parts. Each part plays one effect on some
+  lights, rooms (HA areas), floors or the whole house, together or one light after another
+  (light i starts i × offset seconds later, for chases). A part can instead play another
+  sequence.
 
-A plan maps entity_id → (light sequence, start offset). Where two parts of one sequence cover
-the same light, the more specific part wins: a light over its group, a room over its room group.
+A plan maps entity_id → (effect, start offset). Where two parts of one sequence cover the same
+light, the more specific choice wins: a light over a room, a room over a floor, a floor over
+the house. On a tie, the later part wins.
 """
 from dataclasses import dataclass, field
 import colorsys
@@ -22,18 +20,9 @@ import math
 import re
 import uuid
 
-LEVELS = ("light", "group", "room", "room_group", "house")
-SEQUENCES = {  # collection → level
-    "light_sequences": "light",
-    "group_sequences": "group",
-    "room_sequences": "room",
-    "room_group_sequences": "room_group",
-    "house_sequences": "house",
-}
-GROUPS = ("light_groups", "room_groups")
-COLLECTIONS = (*SEQUENCES, *GROUPS)
+COLLECTIONS = ("effects", "sequences")
+MAX_PARTS = 50
 MODES = ("hs", "rgb", "color_temp", "brightness", "off")
-FLOOR = "floor:"
 MAX_STEPS = 100
 MAX_SECONDS = 24 * 3600
 MIN_LOOP_SECONDS = 0.2  # A loop must take some time, or it would flood the lights with commands.
@@ -440,8 +429,34 @@ def period(sequence):
     return p.get("period") if effect in ("color_loop", "breathe") else None
 
 
+def clean_effect(item):
+    """Validate an effect's settings (everything but its id, name and system flag)."""
+    effect = item.get("effect", "flow")
+    if effect not in EFFECTS:
+        raise SequenceError(f"Unknown effect {effect!r}.")
+    clean = {"effect": effect, "loop": item.get("loop") is True, "on_finish": item.get("on_finish", "keep"),
+             "steps": [], "params": {}}
+    if clean["on_finish"] not in ("keep", "restore"):
+        raise SequenceError("When it ends, either keep the last step or restore the lights.")
+    if effect != "flow":
+        clean["params"] = clean_params(effect, item.get("params"))
+        clean["loop"] = effect in CONTINUOUS
+        if effect == "strobe":
+            clean["on_finish"] = "restore"
+        return clean
+    steps = item.get("steps")
+    if not isinstance(steps, list) or not steps:
+        raise SequenceError("Add at least one step.")
+    if len(steps) > MAX_STEPS:
+        raise SequenceError(f"Use at most {MAX_STEPS} steps.")
+    clean["steps"] = [clean_step(step, i) for i, step in enumerate(steps)]
+    if clean["loop"] and sequence_seconds(clean) < MIN_LOOP_SECONDS:
+        raise SequenceError(f"A looping effect must take at least {MIN_LOOP_SECONDS} seconds per round.")
+    return clean
+
+
 class Library:
-    """All stored sequences and groups. `data` is what the Store saves."""
+    """All stored effects and sequences. `data` is what the Store saves."""
 
     def __init__(self, data=None):
         data = data if isinstance(data, dict) else {}
@@ -449,50 +464,27 @@ class Library:
                      for name in COLLECTIONS}
 
     # ---- lookups -------------------------------------------------------------------------
-    def find(self, sequence_id):
-        """(collection, item) for any sequence id."""
-        for collection in SEQUENCES:
-            if sequence_id in self.data[collection]:
-                return collection, self.data[collection][sequence_id]
+    def find(self, item_id):
+        """(collection, item) for an effect or sequence id."""
+        for collection in COLLECTIONS:
+            if item_id in self.data[collection]:
+                return collection, self.data[collection][item_id]
         raise SequenceError("That sequence no longer exists.")
 
     def lookup(self, ref):
-        """A sequence id from its id or, for actions written by hand, its name (any case)."""
-        if any(ref in self.data[c] for c in SEQUENCES):
+        """An effect or sequence id from its id or, for actions written by hand, its name (any case)."""
+        if any(ref in self.data[c] for c in COLLECTIONS):
             return ref
         wanted = str(ref).strip().lower()
-        ids = [i for c in SEQUENCES for i, s in self.data[c].items() if s["name"].lower() == wanted]
+        ids = [i for c in COLLECTIONS for i, s in self.data[c].items() if s["name"].lower() == wanted]
         if len(ids) > 1:
-            raise SequenceError(f"Several sequences are called “{ref}”. Use the ID shown in its editor.")
+            raise SequenceError(f"Several effects or sequences are called “{ref}”. Use the ID shown in its editor.")
         if not ids:
-            raise SequenceError(f"No sequence has the ID or name “{ref}”.")
+            raise SequenceError(f"No effect or sequence has the ID or name “{ref}”.")
         return ids[0]
 
-    def is_system(self, sequence_id):
-        return any(self.data[c].get(sequence_id, {}).get("system") for c in SEQUENCES)
-
-    def room_groups(self, topo):
-        """Custom room groups plus every HA floor, as key → {"name", "areas", "floor"}."""
-        groups = {key: {"name": g["name"], "areas": list(g["areas"]), "floor": False}
-                  for key, g in self.data["room_groups"].items()}
-        for floor_id, floor in topo.floors.items():
-            groups[f"{FLOOR}{floor_id}"] = {"name": floor.get("name") or floor_id,
-                                            "areas": topo.floor_areas(floor_id), "floor": True}
-        return groups
-
-    def room_group_areas(self, key, topo):
-        group = self.room_groups(topo).get(key)
-        if group is None:
-            raise SequenceError("That room group no longer exists.")
-        return group["areas"]
-
-    def groups_in(self, area_id):
-        return sorted(gid for gid, g in self.data["light_groups"].items() if g.get("area_id") == area_id)
-
-    def light_sequences_for(self, entity_id):
-        """Light sequences offered for a light: those paired with it, and unpaired ones."""
-        return [sid for sid, s in self.data["light_sequences"].items()
-                if not s["lights"] or entity_id in s["lights"]]
+    def is_system(self, item_id):
+        return any(self.data[c].get(item_id, {}).get("system") for c in COLLECTIONS)
 
     # ---- validation ----------------------------------------------------------------------
     def clean(self, collection, item, topo):
@@ -504,156 +496,67 @@ class Library:
         item_id = item.get("id")
         if item_id is not None and item_id not in self.data[collection]:
             raise SequenceError("That item no longer exists.")
-        prefix = {"light_sequences": "ls", "group_sequences": "gs", "room_sequences": "rs",
-                  "room_group_sequences": "rgs", "house_sequences": "hs", "light_groups": "lg",
-                  "room_groups": "rg"}[collection]
-        clean = {"id": item_id or new_id(prefix), "name": _name(item.get("name"))}
-        clean.update(getattr(self, f"_clean_{collection}")(item, topo))
-        if collection in SEQUENCES:
-            # A system sequence is for actions and automations only: not in light popups or selects.
-            clean["system"] = item.get("system") is True
+        clean = {"id": item_id or new_id({"effects": "ef", "sequences": "sq"}[collection]),
+                 "name": _name(item.get("name"))}
+        if collection == "effects":
+            clean.update(clean_effect(item))
+        else:
+            clean["parts"] = self._clean_parts(clean["id"], item.get("parts"), topo)
+        # A system item is for actions and automations only: not in light popups or selects.
+        clean["system"] = item.get("system") is True
         return clean
 
-    def _known_lights(self, lights, topo, what):
-        if not isinstance(lights, list) or not all(isinstance(e, str) for e in lights):
-            raise SequenceError(f"{what} must be a list of lights.")
-        unknown = [e for e in lights if e not in topo.light_areas]
-        if unknown:
-            raise SequenceError(f"Unknown light: {', '.join(unknown)}.")
-        return list(dict.fromkeys(lights))
-
-    def _clean_light_sequences(self, item, topo):
-        effect = item.get("effect", "flow")
-        if effect not in EFFECTS:
-            raise SequenceError(f"Unknown effect {effect!r}.")
-        clean = {"effect": effect, "loop": item.get("loop") is True, "on_finish": item.get("on_finish", "keep"),
-                 "lights": self._known_lights(item.get("lights", []), topo, "Paired lights"),
-                 "steps": [], "params": {}}
-        if clean["on_finish"] not in ("keep", "restore"):
-            raise SequenceError("When it ends, either keep the last step or restore the lights.")
-        if effect != "flow":
-            clean["params"] = clean_params(effect, item.get("params"))
-            clean["loop"] = effect in CONTINUOUS
-            if effect == "strobe":
-                clean["on_finish"] = "restore"
-            return clean
-        steps = item.get("steps")
-        if not isinstance(steps, list) or not steps:
-            raise SequenceError("Add at least one step.")
-        if len(steps) > MAX_STEPS:
-            raise SequenceError(f"Use at most {MAX_STEPS} steps.")
-        clean["steps"] = [clean_step(step, i) for i, step in enumerate(steps)]
-        if clean["loop"] and sequence_seconds(clean) < MIN_LOOP_SECONDS:
-            raise SequenceError(f"A looping sequence must take at least {MIN_LOOP_SECONDS} seconds per round.")
+    def _clean_parts(self, sequence_id, parts, topo):
+        if not isinstance(parts, list) or not parts:
+            raise SequenceError("Add at least one part.")
+        if len(parts) > MAX_PARTS:
+            raise SequenceError(f"Use at most {MAX_PARTS} parts.")
+        clean = []
+        for i, part in enumerate(parts, 1):
+            if not isinstance(part, dict):
+                raise SequenceError(f"Part {i} is not valid.")
+            if part.get("sequence"):
+                other = part["sequence"]
+                if other not in self.data["sequences"]:
+                    raise SequenceError(f"Part {i}: pick a sequence.")
+                if other == sequence_id or sequence_id in self._includes(other):
+                    raise SequenceError(f"Part {i}: a sequence can't play itself.")
+                clean.append({"sequence": other})
+                continue
+            if part.get("effect") not in self.data["effects"]:
+                raise SequenceError(f"Part {i}: pick an effect.")
+            lights = part.get("lights", [])
+            if not isinstance(lights, list) or not all(isinstance(e, str) for e in lights):
+                raise SequenceError(f"Part {i}: lights must be a list.")
+            if unknown := [e for e in lights if e not in topo.light_areas]:
+                raise SequenceError(f"Part {i}: unknown light {', '.join(unknown)}.")
+            areas, floors = part.get("areas", []), part.get("floors", [])
+            if not isinstance(areas, list) or any(a not in topo.areas for a in areas):
+                raise SequenceError(f"Part {i}: a room no longer exists.")
+            if not isinstance(floors, list) or any(f not in topo.floors for f in floors):
+                raise SequenceError(f"Part {i}: a floor no longer exists.")
+            house = part.get("house") is True
+            if not (lights or areas or floors or house):
+                raise SequenceError(f"Part {i}: choose where it plays.")
+            mode = part.get("mode", "sync")
+            if mode not in ("sync", "stagger"):
+                raise SequenceError(f"Part {i}: play together or one after another.")
+            offset = float(_number(part.get("offset", 0), f"Part {i}: time between lights", 0, 3600)) \
+                if mode == "stagger" else 0.0
+            clean.append({"effect": part["effect"], "lights": list(dict.fromkeys(lights)),
+                          "areas": list(dict.fromkeys(areas)), "floors": list(dict.fromkeys(floors)),
+                          "house": house, "mode": mode, "offset": offset})
         return clean
 
-    def _clean_light_groups(self, item, topo):
-        lights = self._known_lights(item.get("lights", []), topo, "Members")
-        if not lights:
-            raise SequenceError("Add at least one light to the group.")
-        area_id = item.get("area_id")
-        if area_id is not None and area_id not in topo.areas:
-            raise SequenceError("That room no longer exists.")
-        return {"lights": lights, "area_id": area_id}
-
-    def _clean_room_groups(self, item, topo):
-        areas = item.get("areas")
-        if not isinstance(areas, list) or not areas:
-            raise SequenceError("Add at least one room to the group.")
-        unknown = [a for a in areas if a not in topo.areas]
-        if unknown:
-            raise SequenceError("A room in the group no longer exists.")
-        return {"areas": list(dict.fromkeys(areas))}
-
-    def _clean_group_sequences(self, item, topo):
-        group_id, sequence_id = item.get("group_id"), item.get("light_sequence")
-        if group_id not in self.data["light_groups"]:
-            raise SequenceError("Pick a light group.")
-        if sequence_id not in self.data["light_sequences"]:
-            raise SequenceError("Pick a light sequence.")
-        mode = item.get("mode", "sync")
-        if mode not in ("sync", "stagger"):
-            raise SequenceError("Play members in sync or staggered.")
-        offset = float(_number(item.get("offset", 0), "Offset", 0, 3600)) if mode == "stagger" else 0.0
-        return {"group_id": group_id, "light_sequence": sequence_id, "mode": mode, "offset": offset}
-
-    def _clean_room_sequences(self, item, topo):
-        area_id = item.get("area_id")
-        if area_id not in topo.areas:
-            raise SequenceError("Pick a room.")
-        assignments = item.get("assignments")
-        if not isinstance(assignments, dict):
-            raise SequenceError("Assignments are not valid.")
-        clean = {}
-        for key, sequence_id in assignments.items():
-            if not sequence_id:
-                continue
-            kind, _, target = str(key).partition(":")
-            if kind == "light":
-                if topo.light_areas.get(target, "\0") != area_id:
-                    raise SequenceError(f"{target} is not in this room.")
-                if sequence_id not in self.light_sequences_for(target):
-                    raise SequenceError(f"That light sequence can't play on {target}.")
-            elif kind == "group":
-                group = self.data["light_groups"].get(target)
-                if group is None or group.get("area_id") != area_id:
-                    raise SequenceError("That light group is not in this room.")
-                sequence = self.data["group_sequences"].get(sequence_id)
-                if sequence is None or sequence["group_id"] != target:
-                    raise SequenceError(f"Pick one of {group['name']}'s sequences.")
-            else:
-                raise SequenceError(f"Unknown assignment {key!r}.")
-            clean[key] = sequence_id
-        if not clean:
-            raise SequenceError("Assign a sequence to at least one light or group.")
-        return {"area_id": area_id, "assignments": clean}
-
-    def _room_picks(self, rooms, allowed_areas):
-        if not isinstance(rooms, dict):
-            raise SequenceError("Room choices are not valid.")
-        clean = {}
-        for area_id, sequence_id in rooms.items():
-            if not sequence_id:
-                continue
-            if area_id not in allowed_areas:
-                raise SequenceError("A room is not part of this group.")
-            sequence = self.data["room_sequences"].get(sequence_id)
-            if sequence is None or sequence["area_id"] != area_id:
-                raise SequenceError("Pick one of that room's own sequences.")
-            clean[area_id] = sequence_id
-        return clean
-
-    def _clean_room_group_sequences(self, item, topo):
-        key = item.get("room_group")
-        areas = self.room_group_areas(key, topo)
-        rooms = self._room_picks(item.get("rooms"), set(areas))
-        if not rooms:
-            raise SequenceError("Pick a sequence for at least one room.")
-        return {"room_group": key, "rooms": rooms}
-
-    def _clean_house_sequences(self, item, topo):
-        parts = item.get("parts")
-        if not isinstance(parts, dict):
-            raise SequenceError("Choices are not valid.")
-        groups = self.room_groups(topo)
-        clean = {}
-        for key, sequence_id in parts.items():
-            if not sequence_id:
-                continue
-            kind, _, target = str(key).partition(":")
-            if kind == "room_group":
-                sequence = self.data["room_group_sequences"].get(sequence_id)
-                if target not in groups or sequence is None or sequence["room_group"] != target:
-                    raise SequenceError("Pick one of that room group's own sequences.")
-            elif kind == "room":
-                clean.update({f"room:{a}": s for a, s in self._room_picks({target: sequence_id}, topo.areas).items()})
-                continue
-            else:
-                raise SequenceError(f"Unknown choice {key!r}.")
-            clean[key] = sequence_id
-        if not clean:
-            raise SequenceError("Pick at least one room group or room sequence.")
-        return {"parts": clean}
+    def _includes(self, sequence_id, seen=None):
+        """Every sequence that `sequence_id` plays, directly or through others."""
+        seen = set() if seen is None else seen
+        for part in self.data["sequences"].get(sequence_id, {}).get("parts", []):
+            other = part.get("sequence")
+            if other and other not in seen:
+                seen.add(other)
+                self._includes(other, seen)
+        return seen
 
     # ---- changes -------------------------------------------------------------------------
     def save(self, collection, item, topo):
@@ -662,27 +565,10 @@ class Library:
         return clean
 
     def references(self, collection, item_id):
-        """Names of items that use this one (so it can't be deleted yet)."""
-        d = self.data
-        if collection == "light_sequences":
-            used = [g["name"] for g in d["group_sequences"].values() if g["light_sequence"] == item_id]
-            used += [r["name"] for r in d["room_sequences"].values() if item_id in r["assignments"].values()]
-        elif collection == "light_groups":
-            used = [g["name"] for g in d["group_sequences"].values() if g["group_id"] == item_id]
-            used += [r["name"] for r in d["room_sequences"].values() if f"group:{item_id}" in r["assignments"]]
-        elif collection == "group_sequences":
-            used = [r["name"] for r in d["room_sequences"].values() if item_id in r["assignments"].values()]
-        elif collection == "room_sequences":
-            used = [g["name"] for g in d["room_group_sequences"].values() if item_id in g["rooms"].values()]
-            used += [h["name"] for h in d["house_sequences"].values() if item_id in h["parts"].values()]
-        elif collection == "room_groups":
-            used = [g["name"] for g in d["room_group_sequences"].values() if g["room_group"] == item_id]
-            used += [h["name"] for h in d["house_sequences"].values() if f"room_group:{item_id}" in h["parts"]]
-        elif collection == "room_group_sequences":
-            used = [h["name"] for h in d["house_sequences"].values() if item_id in h["parts"].values()]
-        else:
-            used = []
-        return sorted(set(used))
+        """Names of sequences that use this item (so it can't be deleted yet)."""
+        key = "effect" if collection == "effects" else "sequence"
+        return sorted({s["name"] for s in self.data["sequences"].values()
+                       if any(p.get(key) == item_id for p in s["parts"])})
 
     def delete(self, collection, item_id):
         if collection not in COLLECTIONS or item_id not in self.data[collection]:
@@ -692,122 +578,224 @@ class Library:
         del self.data[collection][item_id]
 
     # ---- resolution ----------------------------------------------------------------------
-    def resolve(self, sequence_id, topo, entity_ids=None):
-        """What starting `sequence_id` does: {"level", "target", "name", "plan"}.
+    def part_lights(self, part, topo):
+        """A part's lights in play order, each with how specific its choice was:
+        listed lights first (0), then rooms (1), floors (2) and the whole house (3)."""
+        out = {}
 
-        `entity_ids` picks the lights for a light sequence (default: its paired lights)."""
-        collection, item = self.find(sequence_id)
-        level = SEQUENCES[collection]
-        if level == "light":
-            lights = list(entity_ids or item["lights"])
+        def add(lights, rank):
+            for e in lights:
+                out.setdefault(e, rank)
+
+        by_name = lambda e: (topo.names.get(e, e).lower(), e)  # noqa: E731
+        add([e for e in part.get("lights", []) if e in topo.light_areas], 0)
+        for area_id in part.get("areas", []):
+            add(sorted(topo.lights_in(area_id), key=by_name), 1)
+        for floor_id in part.get("floors", []):
+            for area_id in topo.floor_areas(floor_id):
+                add(sorted(topo.lights_in(area_id), key=by_name), 2)
+        if part.get("house"):
+            add(sorted(topo.light_areas, key=by_name), 3)
+        return out
+
+    def _plan(self, sequence, topo, seen):
+        """{entity_id: (effect, offset, rank)}. Where parts overlap, the more specific choice
+        wins (a light over a room, a room over a floor, a floor over the house); on a tie,
+        the later part. A part that plays another sequence brings that sequence's choices."""
+        plan = {}
+        for part in sequence["parts"]:
+            if other := part.get("sequence"):
+                if other in seen or other not in self.data["sequences"]:
+                    continue
+                entries = self._plan(self.data["sequences"][other], topo, seen | {other})
+            else:
+                effect = self.data["effects"].get(part["effect"])
+                if effect is None:
+                    continue
+                step = part["offset"] if part["mode"] == "stagger" else 0.0
+                entries = {e: (effect, i * step, rank)
+                           for i, (e, rank) in enumerate(self.part_lights(part, topo).items())}
+            for e, entry in entries.items():
+                if e not in plan or entry[2] <= plan[e][2]:
+                    plan[e] = entry
+        return plan
+
+    def plan(self, sequence_id, topo):
+        """{entity_id: (effect, offset)} for a sequence."""
+        sequence = self.data["sequences"][sequence_id]
+        return {e: (effect, offset) for e, (effect, offset, _) in self._plan(sequence, topo, {sequence_id}).items()}
+
+    def _scope(self, sequence_id, topo, seen=None):
+        """What a sequence names: (house, floors, areas, lights), through the sequences it plays."""
+        seen = {sequence_id} if seen is None else seen
+        house, floors, areas, lights = False, set(), set(), set()
+        for part in self.data["sequences"].get(sequence_id, {}).get("parts", []):
+            if other := part.get("sequence"):
+                if other not in seen:
+                    seen.add(other)
+                    h, f, a, li = self._scope(other, topo, seen)
+                    house, floors, areas, lights = house or h, floors | f, areas | a, lights | li
+                continue
+            house = house or part["house"]
+            floors |= set(part["floors"])
+            areas |= set(part["areas"])
+            lights |= set(part["lights"])
+        return house, floors, areas, lights
+
+    def placement(self, sequence_id, topo):
+        """Where a sequence belongs (level, target): the one light, room or floor it covers,
+        else the house. Its select entity and its place in the panel follow from this."""
+        house, floors, areas, lights = self._scope(sequence_id, topo)
+        if house:
+            return "house", HOUSE
+        light_areas = {topo.light_areas.get(e) for e in lights}
+        if not floors and not areas and len(lights) == 1:
+            return "light", next(iter(lights))
+        rooms = areas | light_areas
+        if not floors and len(rooms) == 1 and None not in rooms:
+            return "room", next(iter(rooms))
+        room_floors = {topo.areas.get(a, {}).get("floor_id") for a in rooms}
+        all_floors = floors | room_floors
+        if len(all_floors) == 1 and None not in all_floors:
+            return "floor", next(iter(all_floors))
+        return "house", HOUSE
+
+    def resolve(self, item_id, topo, entity_ids=None):
+        """What starting an effect or sequence does: {"level", "target", "name", "sequence_id", "plan"}.
+
+        An effect plays on `entity_ids`. A sequence plays on its own lights, or only on those of
+        them in `entity_ids`."""
+        collection, item = self.find(item_id)
+        if collection == "effects":
+            lights = list(dict.fromkeys(entity_ids or []))
             if not lights:
                 raise SequenceError("Choose the lights to play it on.")
             plan = {e: (item, 0.0) for e in lights}
-            target = lights[0] if len(lights) == 1 else ",".join(sorted(lights))
-        elif level == "group":
-            plan, target = self._group_plan(item), item["group_id"]
-        elif level == "room":
-            plan, target = self._room_plan(item), item["area_id"]
-        elif level == "room_group":
-            plan, target = self._room_group_plan(item), item["room_group"]
+            level, target = "light", lights[0] if len(lights) == 1 else ",".join(sorted(lights))
         else:
-            plan, target = self._house_plan(item), HOUSE
+            plan = self.plan(item_id, topo)
+            if entity_ids:
+                if outside := [e for e in entity_ids if e not in plan]:
+                    raise SequenceError(f"“{item['name']}” doesn't play on {', '.join(outside)}.")
+                plan = {e: plan[e] for e in entity_ids}
+            level, target = self.placement(item_id, topo)
         if not plan:
             raise SequenceError("It has no lights to play on.")
-        return {"level": level, "target": target, "name": item["name"], "sequence_id": sequence_id, "plan": plan}
-
-    def _group_plan(self, item):
-        group = self.data["light_groups"].get(item["group_id"])
-        sequence = self.data["light_sequences"].get(item["light_sequence"])
-        if group is None or sequence is None:
-            return {}
-        step = item["offset"] if item["mode"] == "stagger" else 0.0
-        return {e: (sequence, i * step) for i, e in enumerate(group["lights"])}
-
-    def _room_plan(self, item):
-        plan, lights = {}, {}
-        for key, sequence_id in item["assignments"].items():
-            kind, _, target = key.partition(":")
-            if kind == "group" and (sequence := self.data["group_sequences"].get(sequence_id)):
-                plan.update(self._group_plan(sequence))
-            elif kind == "light" and (sequence := self.data["light_sequences"].get(sequence_id)):
-                lights[target] = (sequence, 0.0)
-        plan.update(lights)  # A light's own choice beats its group's.
-        return plan
-
-    def _room_group_plan(self, item):
-        plan = {}
-        for sequence_id in item["rooms"].values():
-            if room := self.data["room_sequences"].get(sequence_id):
-                plan.update(self._room_plan(room))
-        return plan
-
-    def _house_plan(self, item):
-        plan, rooms = {}, {}
-        for key, sequence_id in item["parts"].items():
-            if key.startswith("room_group:") and (seq := self.data["room_group_sequences"].get(sequence_id)):
-                plan.update(self._room_group_plan(seq))
-            elif key.startswith("room:") and (seq := self.data["room_sequences"].get(sequence_id)):
-                rooms.update(self._room_plan(seq))
-        plan.update(rooms)  # A room's own choice beats its room group's.
-        return plan
-
-    def covers(self, sequence_id, entity_id, topo):
-        try:
-            return entity_id in self.resolve(sequence_id, topo)["plan"]
-        except SequenceError:
-            return False
+        return {"level": level, "target": target, "name": item["name"], "sequence_id": item_id, "plan": plan}
 
     def for_light(self, entity_id, topo):
-        """What the light's popup offers: each level and target that has sequences covering
-        this light, as [{"level", "target", "name", "sequences": [{"id", "name"}]}]."""
-        d, out = self.data, []
-
-        def add(level, target, name, ids):
-            rows = [{"id": i, "name": d[collection][i]["name"]}
-                    for collection in SEQUENCES for i in ids
-                    if i in d[collection] and not d[collection][i].get("system")]
-            if rows:
+        """What the light's popup offers: the sequences covering this light, by where they
+        belong, then every effect, as [{"level", "target", "name", "sequences": [{"id", "name"}]}]."""
+        names = {"light": topo.names.get(entity_id, entity_id), "house": "House"}
+        groups = {}
+        for sid, s in self.data["sequences"].items():
+            if s.get("system") or entity_id not in self.plan(sid, topo):
+                continue
+            level, target = self.placement(sid, topo)
+            groups.setdefault((level, target), []).append({"id": sid, "name": s["name"]})
+        out = []
+        for level in ("light", "room", "floor", "house"):
+            for (lv, target), rows in sorted(groups.items(), key=lambda g: g[0][1]):
+                if lv != level:
+                    continue
+                name = names.get(level) or (topo.areas if level == "room" else topo.floors).get(target, {}).get("name", target)
                 out.append({"level": level, "target": target, "name": name,
                             "sequences": sorted(rows, key=lambda r: r["name"].lower())})
-
-        add("light", entity_id, topo.names.get(entity_id, entity_id), self.light_sequences_for(entity_id))
-        for gid, group in sorted(d["light_groups"].items(), key=lambda g: g[1]["name"].lower()):
-            if entity_id in group["lights"]:
-                add("group", gid, group["name"], [s for s, v in d["group_sequences"].items() if v["group_id"] == gid])
-        area_id = topo.light_areas.get(entity_id)
-        if area_id:
-            add("room", area_id, topo.areas.get(area_id, {}).get("name", area_id),
-                [s for s, v in d["room_sequences"].items() if v["area_id"] == area_id and self.covers(s, entity_id, topo)])
-            for key, group in sorted(self.room_groups(topo).items(), key=lambda g: g[1]["name"].lower()):
-                if area_id in group["areas"]:
-                    add("room_group", key, group["name"],
-                        [s for s, v in d["room_group_sequences"].items()
-                         if v["room_group"] == key and self.covers(s, entity_id, topo)])
-        add("house", HOUSE, "House", [s for s in d["house_sequences"] if self.covers(s, entity_id, topo)])
+        effects = [{"id": i, "name": e["name"]} for i, e in self.data["effects"].items() if not e.get("system")]
+        if effects:
+            out.append({"level": "effect", "target": entity_id, "name": "Effects",
+                        "sequences": sorted(effects, key=lambda r: r["name"].lower())})
         return out
 
     def targets(self, topo):
-        """Targets that get an "active sequence" entity: (level, target, name, [sequence ids]).
-        House always; room groups, rooms and light groups with sequences; paired lights.
+        """Places that get an "active sequence" entity: (level, target, name, [sequence ids]).
+        The house always; each floor, room and light that has sequences belonging to it.
         System sequences are left out: they are for actions and automations."""
-        d = {c: {k: v for k, v in items.items() if not v.get("system")} if c in SEQUENCES else items
-             for c, items in self.data.items()}
-        rows = [("house", HOUSE, "House", sorted(d["house_sequences"]))]
-        for key, group in self.room_groups(topo).items():
-            ids = sorted(s for s, v in d["room_group_sequences"].items() if v["room_group"] == key)
-            if ids:
-                rows.append(("room_group", key, group["name"], ids))
-        for area_id, area in topo.areas.items():
-            ids = sorted(s for s, v in d["room_sequences"].items() if v["area_id"] == area_id)
-            if ids:
-                rows.append(("room", area_id, area.get("name") or area_id, ids))
-        for gid, group in d["light_groups"].items():
-            ids = sorted(s for s, v in d["group_sequences"].items() if v["group_id"] == gid)
-            if ids:
-                rows.append(("group", gid, group["name"], ids))
-        paired = sorted({e for s in d["light_sequences"].values() for e in s["lights"]})
-        for entity_id in paired:
-            ids = sorted(s for s, v in d["light_sequences"].items() if entity_id in v["lights"])
-            rows.append(("light", entity_id, topo.names.get(entity_id, entity_id), ids))
-        return rows
+        rows = {("house", HOUSE): []}
+        for sid, s in sorted(self.data["sequences"].items(), key=lambda i: (i[1]["name"].lower(), i[0])):
+            if not s.get("system"):
+                rows.setdefault(self.placement(sid, topo), []).append(sid)
+        out = []
+        for (level, target), ids in rows.items():
+            name = {"house": "House", "light": topo.names.get(target, target),
+                    "room": topo.areas.get(target, {}).get("name") or target,
+                    "floor": topo.floors.get(target, {}).get("name") or target}[level]
+            out.append((level, target, name, ids))
+        return out
+
+
+# ---- migration from the five-level store (version 1) ---------------------------------------
+def migrate_v1(old):
+    """Turn the old store (light, light group, room, room group and house sequences, light
+    groups and room groups) into effects and sequences. Every old ID keeps working:
+    - a light sequence becomes an effect with the same ID; if it had paired lights, the ID goes
+      to a new sequence that plays the effect on them, and the effect gets a new ID;
+    - a light group sequence becomes a sequence with one part: the group's lights, in order;
+    - a room sequence gets one part per choice (groups first, so a light's own choice wins);
+    - a room group (or floor) sequence and a house sequence play the room and room group
+      sequences they picked (room groups first, so a room's own choice wins).
+    Light groups and room groups are copied into the parts that used them."""
+    old = old if isinstance(old, dict) else {}
+    get = lambda name: {k: v for k, v in (old.get(name) or {}).items() if isinstance(v, dict)}  # noqa: E731
+    light_seqs, groups = get("light_sequences"), get("light_groups")
+    group_seqs, room_seqs = get("group_sequences"), get("room_sequences")
+    rg_seqs, house_seqs = get("room_group_sequences"), get("house_sequences")
+    effects, sequences, effect_of = {}, {}, {}
+    keep = ("effect", "loop", "on_finish", "steps", "params")
+
+    for sid, s in light_seqs.items():
+        paired = list(s.get("lights") or [])
+        eid = new_id("ef") if paired else sid
+        effects[eid] = {"id": eid, "name": s.get("name", sid), **{k: s[k] for k in keep if k in s},
+                        "system": s.get("system") is True}
+        effect_of[sid] = eid
+        if paired:
+            sequences[sid] = {"id": sid, "name": s.get("name", sid), "system": s.get("system") is True,
+                              "parts": [_part(eid, lights=paired)]}
+
+    def group_part(gs):
+        group = groups.get(gs.get("group_id"))
+        effect = effect_of.get(gs.get("light_sequence"))
+        if group is None or effect is None:
+            return None
+        return _part(effect, lights=list(group.get("lights") or []), mode=gs.get("mode", "sync"),
+                     offset=gs.get("offset", 0.0))
+
+    for sid, gs in group_seqs.items():
+        if part := group_part(gs):
+            sequences[sid] = {"id": sid, "name": gs.get("name", sid), "system": gs.get("system") is True,
+                              "parts": [part]}
+
+    for sid, rs in room_seqs.items():
+        group_parts, light_parts = [], []
+        for key, choice in (rs.get("assignments") or {}).items():
+            kind, _, target = str(key).partition(":")
+            if kind == "group" and (gs := group_seqs.get(choice)) and (part := group_part(gs)):
+                group_parts.append(part)
+            elif kind == "light" and choice in effect_of:
+                light_parts.append(_part(effect_of[choice], lights=[target]))
+        if group_parts or light_parts:
+            sequences[sid] = {"id": sid, "name": rs.get("name", sid), "system": rs.get("system") is True,
+                              "parts": group_parts + light_parts}
+
+    for sid, rgs in rg_seqs.items():
+        parts = [{"sequence": r} for r in (rgs.get("rooms") or {}).values() if r in sequences]
+        if parts:
+            sequences[sid] = {"id": sid, "name": rgs.get("name", sid), "system": rgs.get("system") is True,
+                              "parts": parts}
+
+    for sid, hs in house_seqs.items():
+        picks = hs.get("parts") or {}
+        ordered = [v for k, v in picks.items() if str(k).startswith("room_group:")] + \
+                  [v for k, v in picks.items() if str(k).startswith("room:")]
+        parts = [{"sequence": r} for r in ordered if r in sequences]
+        if parts:
+            sequences[sid] = {"id": sid, "name": hs.get("name", sid), "system": hs.get("system") is True,
+                              "parts": parts}
+    return {"effects": effects, "sequences": sequences}
+
+
+def _part(effect, lights=(), mode="sync", offset=0.0):
+    mode = mode if mode in ("sync", "stagger") else "sync"
+    return {"effect": effect, "lights": list(lights), "areas": [], "floors": [], "house": False,
+            "mode": mode, "offset": float(offset or 0.0) if mode == "stagger" else 0.0}

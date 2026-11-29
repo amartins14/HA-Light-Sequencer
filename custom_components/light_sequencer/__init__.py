@@ -1,5 +1,5 @@
-"""Light Sequencer: light effects and sequences for lights, light groups, rooms, room groups and
-the whole house, played by Home Assistant itself.
+"""Light Sequencer: light effects, and sequences that play them on lights, rooms, floors or the
+whole house, played by Home Assistant itself.
 
 Sequences are edited in the Sequences sidebar panel (admins) and started from it, from a light's
 own popup (any user, for lights they may control), from the `start`/`stop` actions, or from
