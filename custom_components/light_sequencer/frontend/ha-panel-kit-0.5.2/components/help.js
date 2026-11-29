@@ -3,6 +3,7 @@
 // one tooltip at a time, mouse/keyboard/touch behaviour, no title attributes.
 // Only explanations go behind "?"; state (errors, counts, dates) stays visible as text.
 import { el, mdi } from '../core/el.js';
+import { hasHa } from '../core/context.js';
 import { v } from '../theme/tokens.js';
 
 const HELP_PATH = 'M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,6A4,4 0 0,0 8,10H10A2,2 0 0,1 12,8A2,2 0 0,1 14,10C14,12 11,11.75 11,15H13C13,12.75 16,12.5 16,10A4,4 0 0,0 12,6Z';
@@ -16,6 +17,7 @@ export const helpCss = /* css */ `
 .help:hover{color:${v('primary-color')}}
 .help:focus-visible{color:${v('primary-color')};outline:2px solid ${v('primary-color')};outline-offset:2px}
 .tip{position:fixed;z-index:1000;pointer-events:none;width:min(300px,calc(100vw - 16px));box-sizing:border-box;padding:12px 14px;background:${v('card-background-color')};color:${v('primary-text-color')};border:1px solid ${v('divider-color')};border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:14px;line-height:1.45}
+.hpk-tipwrap{display:contents}
 `;
 
 let tip = null;
@@ -63,11 +65,39 @@ function wireHelp(btn, text, root) {
     if (tip?.btn === btn) { hideTip(); return; }
     showTip(btn, text, root);
     const close = (ev) => { if (!ev.composedPath().includes(btn)) hideTip(); };
-    tip.off = () => { removeEventListener('pointerdown', close, true); removeEventListener('scroll', close, true); };
+    // A scroll inside a shadow root never reaches window, so also close on the finger or
+    // wheel movement that starts a scroll (those do), and on scrolls in the app's own root.
+    const moved = () => hideTip();
+    const rootNode = btn.getRootNode();
+    const events = [['pointerdown', close], ['scroll', moved], ['touchmove', moved], ['wheel', moved]];
+    tip.off = () => {
+      for (const [n, f] of events) removeEventListener(n, f, true);
+      if (rootNode !== document) rootNode.removeEventListener('scroll', moved, true);
+    };
     setTimeout(() => {
-      if (tip?.btn === btn) { addEventListener('pointerdown', close, true); addEventListener('scroll', close, true); }
+      if (tip?.btn !== btn) return;
+      for (const [n, f] of events) addEventListener(n, f, { capture: true, passive: true });
+      if (rootNode !== document) rootNode.addEventListener('scroll', moved, { capture: true, passive: true });
     }, 0);
   });
+}
+
+// tooltip(target, text, {placement}): a hover/focus tooltip on any element, in place of a
+// `title` attribute (a browser tooltip). Inside HA it is HA's own ha-tooltip. Returns a
+// wrapper holding the target and its tooltip; put the wrapper where the target would go.
+let tipIds = 0;
+export function tooltip(target, text, { placement = 'top' } = {}) {
+  if (hasHa('ha-tooltip')) {
+    if (!target.id) target.id = `hpk-tip-${++tipIds}`;
+    const t = el('ha-tooltip', { for: target.id, placement }, text);
+    return el('span', { class: 'hpk-tipwrap' }, target, t);
+  }
+  target.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') showTip(target, text); });
+  target.addEventListener('pointerleave', () => { if (tip?.btn === target) hideTip(); });
+  target.addEventListener('focus', () => showTip(target, text));
+  target.addEventListener('blur', () => { if (tip?.btn === target) hideTip(); });
+  if (!target.getAttribute('aria-label') && !target.textContent.trim()) target.setAttribute('aria-label', text);
+  return el('span', { class: 'hpk-tipwrap' }, target);
 }
 
 // Just the "?" button, for places without a visible label (about: what it explains).

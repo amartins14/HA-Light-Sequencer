@@ -6,10 +6,11 @@
 // shared ha-panel-kit, so the user's theme applies exactly and an HA change needs only a kit
 // fix. This file creates no ha-* elements and no native controls itself; only the colour
 // strip and colour cards of the effect editor are drawn here, with HA theme variables.
+// The page is built once per tab or editor and refreshed in place, so scrolling stays put.
 import {
   adopt, kitCss, loadHa, page, card, button as kitButton, iconButton as kitIconButton, icon as kitIcon,
-  textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorField,
-} from './ha-panel-kit-0.5.0/index.js';
+  textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorWheel, tabs as kitTabs, fab,
+} from './ha-panel-kit-0.5.2/index.js';
 
 // The version this file belongs to, from its own URL (panel.js?v=0.7.2). Compared with the
 // server's, so a page still running an older panel asks for a reload.
@@ -114,11 +115,12 @@ ha-selector{display:block}
 .mode svg{width:18px;height:18px}
 .mode[aria-checked="true"]{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,#fff)}
 .step-body{display:grid;gap:16px}
-.step-body.with-color{grid-template-columns:auto minmax(0,1fr);align-items:start}
+.step-body.with-color{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:start;justify-items:center}
+.step-body.with-color > .controls{justify-self:stretch}
 .controls{display:flex;flex-direction:column;gap:16px;min-width:0}
 .timing{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.color{display:flex;flex-direction:column;gap:12px;min-width:200px}
-.color-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.color{display:flex;flex-direction:column;align-items:center;gap:12px;width:220px}
+.color .hpk-wheel{display:block;width:220px;height:220px}
 .chooser .modes{margin-top:8px}
 .color ha-hs-color-picker{display:block;width:220px;height:220px}
 .color ha-selector{width:100%}
@@ -569,8 +571,7 @@ const HELP = {
 const SHELL_CSS = `
 :host{display:flex;flex-direction:column;height:100%;background:var(--primary-background-color);
   color:var(--primary-text-color);font-family:var(--ha-font-family-body,Roboto,sans-serif);--gap:16px}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 0;max-width:1440px;margin:0 auto;box-sizing:border-box}
-.content{flex:1;min-height:0;overflow:auto;padding:16px 16px 96px}
+.content{padding:16px}
 .wrap{max-width:1040px;margin:0 auto}
 .hpk-card{overflow:visible}
 .flush > .hpk-card-body{padding:0}
@@ -611,7 +612,6 @@ const SHELL_CSS = `
 .row .where{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .swatches{margin-top:0;max-width:none}
 .row-empty{padding:32px 16px;text-align:center;color:var(--secondary-text-color)}
-.fab{position:fixed;right:24px;bottom:24px;z-index:3}
 .stack{display:flex;flex-direction:column;gap:16px}
 .section-title{font-size:16px;font-weight:500;padding:16px 16px 8px}
 .empty-state{text-align:center;padding:40px 24px}
@@ -658,12 +658,11 @@ const SHELL_CSS = `
   .editor-grid .side.sequences{order:1}
 }
 @media (max-width: 700px){
-  .content{padding:12px 12px 96px}
+  .content{padding:12px}
   .table-head{display:none}
   .row{grid-template-columns:32px minmax(0,1fr) 48px;padding:8px 4px 8px 12px}
   .row .where,.row .swatch-cell{display:none}
   .rooms{grid-template-columns:1fr}
-  .fab{right:16px;bottom:16px}
 }`;
 
 function fire(node, type, detail) {
@@ -883,6 +882,7 @@ class LightSequencerPanel extends HTMLElement {
       }
     }
     this.editor = {collection, item, isNew, saved: null};
+    this._editSeq = (this._editSeq || 0) + 1; // A fresh page, opened at the top.
     this.render();
     // The forms fill in defaults as they draw, so compare against the item as first drawn.
     if (!isNew) this.editor.saved = JSON.stringify(item);
@@ -969,35 +969,42 @@ class LightSequencerPanel extends HTMLElement {
   }
 
   // ---- toolbar ---------------------------------------------------------------------------
-  // The page around everything: HA's header (sidebar button, title, actions), then content.
+  // The page around everything: HA's header (sidebar button or back arrow, title, actions,
+  // tabs), then content. A new page element for each tab or editor (so it opens at the top);
+  // otherwise the same one is refreshed, which keeps its scroll position.
   frame(...content) {
+    let opts;
+    let key;
     if (this.editor) {
       const {collection, item, isNew} = this.editor;
       const playing = !isNew && this.playing(item.id);
-      const bar = page({title: item.name || (isNew ? `New ${KINDS[collection].name.toLowerCase()}` : 'Untitled'),
-        hass: this._hass, narrow: this._narrow, actions: [
+      key = `editor:${this._editSeq}`;
+      opts = {title: item.name || (isNew ? `New ${KINDS[collection].name.toLowerCase()}` : 'Untitled'),
+        hass: this._hass, narrow: this._narrow, back: () => this.closeEditor(), tabs: null, actions: [
           collection === 'sequences' && !isNew && this.canPlay(collection, this.data.sequences[item.id] || item)
             ? iconButton(playing ? 'stop' : 'play', playing ? 'Stop' : 'Play the saved version', () =>
               this.act(() => this.ws(playing ? {type: 'stop', sequence_id: item.id} : {type: 'start', sequence_id: item.id})))
             : null,
           !isNew ? iconButton('copy', 'Duplicate', () => this.duplicate()) : null,
           !isNew ? iconButton('delete', 'Delete', () => this.remove()) : null,
-        ].filter(Boolean)}, ...content);
-      // A full-page editor goes back, as HA's own sub-pages do, instead of opening the sidebar.
-      const nav = bar.querySelector('[slot=navigationIcon]') || bar.querySelector('.hpk-bar');
-      const back = iconButton('back', 'Back', () => this.closeEditor());
-      if (nav?.matches('[slot=navigationIcon]')) nav.replaceChildren(back);
-      else if (nav) nav.firstElementChild?.replaceWith(back);
-      return bar;
+        ].filter(Boolean)};
+    } else {
+      const anyRunning = (this.data?.runs || []).length > 0;
+      const list = this.data && this.canEdit && !this.outdated
+        ? [{id: 'play', label: 'Play'}, {id: 'sequences', label: 'Sequences'}, {id: 'effects', label: 'Effects'}] : [];
+      key = `tab:${this.tab}`;
+      opts = {title: 'Sequences', hass: this._hass, narrow: this._narrow, back: null,
+        tabs: list.length ? kitTabs({tabs: list, value: this.tab, label: 'Sequences',
+          onChange: id => { this.tab = id; this.search = ''; this.render(); }}) : null,
+        actions: anyRunning && this.canEdit ? [iconButton('stop', 'Stop all', () => this.stopAll())] : []};
     }
-    const anyRunning = (this.data?.runs || []).length > 0;
-    const tabs = this.data && this.canEdit && !this.outdated ? [['play', 'Play'], ['sequences', 'Sequences'], ['effects', 'Effects']] : [];
-    return page({title: 'Sequences', hass: this._hass, narrow: this._narrow,
-      actions: anyRunning && this.canEdit ? [iconButton('stop', 'Stop all', () => this.stopAll())] : []},
-    tabs.length ? el('div', {class: 'tabs', role: 'tablist'}, tabs.map(([id, label]) =>
-      button(label, () => { this.tab = id; this.search = ''; this.render(); },
-        {appearance: this.tab === id ? 'filled' : 'plain', size: 'small'}))) : null,
-    ...content);
+    if (!this._page || this._pageKey !== key) {
+      this._page = page({...opts, class: 'ls-page'}, ...content);
+      this._pageKey = key;
+    } else {
+      this._page.refresh(opts, ...content);
+    }
+    return this._page;
   }
 
   // The page title, kept in step with the name field while editing.
@@ -1484,8 +1491,8 @@ class LightSequencerPanel extends HTMLElement {
       }) : null;
       box.replaceChildren(
         modes.length > 1 ? tabs : null,
-        el('div', {class: 'step-body'},
-          el('div', {class: 'controls'}, wheel ? el('div', {class: 'color-row'}, wheel, now) : now, ...controls)));
+        el('div', {class: `step-body${wheel ? ' with-color' : ''}`}, wheel,
+          el('div', {class: 'controls'}, now, ...controls)));
     };
     draw();
     return box;
@@ -1634,66 +1641,63 @@ class LightSequencerPanel extends HTMLElement {
     ];
   }
 
-  // A step's hue and saturation, with the kit's themed colour picker (never the OS picker).
+  // A step's hue and saturation on HA's own colour wheel, through the kit.
   colorPicker(step, refresh) {
-    return el('div', {class: 'color'}, colorField({value: hsToRgb(step.hs), label: 'Colour',
-      onChange: rgb => { if (rgb) { step.hs = rgbToHs(rgb); refresh(); } }}));
+    return el('div', {class: 'color'}, colorWheel({hs: [step.hs[0], step.hs[1] / 100], label: 'Colour',
+      onChange: hs => { step.hs = [Math.round(hs[0]), Math.round(hs[1] * 100)]; refresh(); }}));
   }
 
   // ---- render ----------------------------------------------------------------------------
   render() {
     const root = this.shadowRoot;
-    const scroll = root.querySelector('.content')?.scrollTop;
     const searching = root.activeElement?.type === 'search';
     hideTip();
-    root.innerHTML = '';
     this._selectors = [];
     this._lamps = [];
     this._strip = null;
     this._onStep = null;
     this._focusSearch = null;
     this.refreshPlan = () => {};
-    root.append(el('style', {}, CSS + SHELL_CSS));
+    if (!this._style) this._style = el('style', {}, CSS + SHELL_CSS);
+    if (!this._style.isConnected) root.prepend(this._style);
+    const wrap = (...nodes) => el('div', {class: 'content'}, el('div', {class: 'wrap'}, ...nodes));
+    let shown;
     if (!this.data) {
-      root.append(this.frame(el('div', {class: 'content'}, el('div', {class: 'wrap'},
-        this.error ? card({}, el('div', {class: 'error', role: 'alert'}, this.error))
-          : el('div', {class: 'hint', style: 'padding:16px'}, 'Loading…')))));
-      return;
-    }
-    const page_ = (...nodes) => el('div', {class: 'content'}, el('div', {class: 'wrap'}, ...nodes));
-    if (this.outdated) {
-      root.append(this.frame(page_(this.notice('Light Sequencer was updated',
-        'This page still runs the previous version. Reload it to use the new one.'))));
-      return;
-    }
-    if (!(this.tab in {play: 1, ...KINDS})) this.tab = 'play'; // A tab this version doesn't have.
-    // Draw the page off-screen first: if anything fails, show a message instead of a blank page.
-    const parts = [];
-    try {
-      if (this.editor) {
-        parts.push(this.frame(el('div', {class: 'content'}, this.editorView())),
-          el('div', {class: 'fab'}, button('Save', () => this.save(), {icon: 'save'})));
-      } else {
-        const view = this.tab === 'play' ? this.playView() : this.listView(this.tab);
-        parts.push(this.frame(el('div', {class: 'content'}, el('div', {class: `wrap${this.tab === 'play' ? ' wide' : ''}`}, view))));
-        if (this.canEdit) {
-          const [label, onclick] = this.tab === 'play' ? ['Add sequence', () => this.addNew()]
-            : [`Add ${KINDS[this.tab].name.toLowerCase()}`, () => (this.tab === 'sequences' && !this.list('effects').length
-              ? this.toast('Add an effect first.') : this.newItem(this.tab))];
-          parts.push(el('div', {class: 'fab'}, button(label, onclick, {icon: 'plus'})));
+      shown = this.frame(wrap(this.error ? card({}, el('div', {class: 'error', role: 'alert'}, this.error))
+        : el('div', {class: 'hint', style: 'padding:16px'}, 'Loading…')));
+    } else if (this.outdated) {
+      shown = this.frame(wrap(this.notice('Light Sequencer was updated',
+        'This page still runs the previous version. Reload it to use the new one.')));
+    } else {
+      if (!(this.tab in {play: 1, ...KINDS})) this.tab = 'play'; // A tab this version doesn't have.
+      // Build the content first: if anything fails, show a message instead of a blank page.
+      let content;
+      try {
+        if (this.editor) {
+          content = [el('div', {class: 'content'}, this.editorView()),
+            fab({label: 'Save', icon: ICONS.save, onClick: () => this.save()})];
+        } else {
+          const view = this.tab === 'play' ? this.playView() : this.listView(this.tab);
+          content = [el('div', {class: 'content'}, el('div', {class: `wrap${this.tab === 'play' ? ' wide' : ''}`}, view))];
+          if (this.canEdit) {
+            const [label, onClick] = this.tab === 'play' ? ['Add sequence', () => this.addNew()]
+              : [`Add ${KINDS[this.tab].name.toLowerCase()}`, () => (this.tab === 'sequences' && !this.list('effects').length
+                ? this.toast('Add an effect first.') : this.newItem(this.tab))];
+            content.push(fab({label, icon: ICONS.plus, onClick}));
+          }
         }
+      } catch (err) {
+        console.error('Light Sequencer: couldn’t draw the page', err);
+        this.editor = null;
+        this._selectors = [];
+        content = [wrap(this.notice('Something went wrong', 'This page couldn’t be shown. Reload to try again.'))];
       }
-    } catch (err) {
-      console.error('Light Sequencer: couldn’t draw the page', err);
-      this.editor = null;
-      this._selectors = [];
-      root.append(this.frame(page_(this.notice('Something went wrong',
-        'This page couldn’t be shown. Reload to try again.'))));
-      return;
+      shown = this.frame(...content);
     }
-    root.append(...parts);
-    if (!this.editor) this.paintLamps();
-    if (scroll) root.querySelector('.content').scrollTop = scroll;
+    // Only one page in the panel: drop a previous tab's or editor's.
+    for (const node of [...root.children]) if (node.classList?.contains('ls-page') && node !== shown) node.remove();
+    if (!shown.isConnected) root.append(shown);
+    if (this.data && !this.editor) this.paintLamps();
     if (searching && this._focusSearch) this._focusSearch();
   }
 }

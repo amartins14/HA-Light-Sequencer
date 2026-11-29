@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=amartins14&repository=HA-Light-Sequencer&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open this repository in the Home Assistant Marketplace"></a> <!-- scan:allow: public Home Assistant badge -->
-  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=light_sequencer"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add the Light Sequencer integration"></a> <!-- scan:allow: public Home Assistant badge -->
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=amartins14&repository=HA-Light-Sequencer&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open this repository in the Home Assistant Marketplace"></a>
+  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=light_sequencer"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add the Light Sequencer integration"></a>
 </p>
 
 Light effects and sequences for Home Assistant, from one lamp to the whole house. Home Assistant plays them itself. You build them in a **Sequences** sidebar panel and start them from it or from each light's own popup.

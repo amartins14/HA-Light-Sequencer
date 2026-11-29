@@ -13,6 +13,7 @@ export const HA_ELEMENTS = [
   'ha-card', 'ha-button', 'ha-icon', 'ha-icon-button', 'ha-selector', 'ha-switch', 'ha-checkbox',
   'ha-radio-group', 'ha-radio-option', 'ha-input', 'ha-textarea', 'ha-slider', 'ha-select',
   'ha-dialog', 'ha-menu-button', 'ha-top-app-bar-fixed', 'ha-chart-base',
+  'ha-icon-button-arrow-prev', 'ha-tab-group', 'ha-tab-group-tab', 'ha-button-toggle-group', 'ha-tooltip', 'ha-picture-upload', 'ha-hs-color-picker',
 ];
 
 const wait = (tags, ms) => Promise.race([
@@ -39,6 +40,7 @@ async function load(hass) {
       { boolean: {} }, { text: {} }, { text: { multiline: true } }, { number: { min: 0, max: 1, mode: 'slider' } },
       { select: { options: ['a', 'b'], mode: 'list' } }, { select: { options: ['a', 'b'], mode: 'list', multiple: true } },
       { select: { options: ['a', 'b'], mode: 'dropdown' } },
+      { button_toggle: { options: ['a', 'b'] } }, { media: { image_upload: true } },
     ]) {
       const s = document.createElement('ha-selector');
       Object.assign(s, { hass, selector });
@@ -52,8 +54,10 @@ async function load(hass) {
   try {
     const helpers = await cardHelpers();
     helpers?.createCardElement({ type: 'history-graph', entities: [] });
+    helpers?.importMoreInfoControl?.('light'); // HA's colour wheel comes with the light controls
   } catch { /* charts fall back */ }
-  await wait(['ha-dialog', 'ha-chart-base', 'ha-menu-button', 'ha-top-app-bar-fixed'], 3000);
+  await wait(['ha-dialog', 'ha-chart-base', 'ha-menu-button', 'ha-top-app-bar-fixed', 'ha-tab-group', 'ha-tooltip',
+    'ha-icon-button-arrow-prev', 'ha-button-toggle-group', 'ha-picture-upload', 'ha-hs-color-picker'], 3000);
   return true;
 }
 

@@ -51,6 +51,11 @@ export const controlsCss = /* css */ `
 .hpk-radios>label>span{flex:1;min-width:0}
 ha-slider.hpk-haslider{flex:1;min-width:100px}
 ha-input.hpk-hanum{flex:1;min-width:0}
+.hpk-toggles{display:inline-flex;gap:2px;padding:2px;border-radius:${v('ha-border-radius-pill')};background:${v('secondary-background-color')}}
+.hpk-toggle{display:inline-grid;place-items:center;min-width:44px;min-height:36px;padding:0 ${v('ha-space-3')};border:0;border-radius:${v('ha-border-radius-pill')};background:none;color:${v('primary-text-color')};font:inherit;cursor:pointer}
+.hpk-toggle[aria-pressed=true]{background:${v('primary-color')};color:${v('text-primary-color')}}
+.hpk-toggle svg{width:20px;height:20px;fill:currentColor}
+.hpk-toggle:focus-visible{outline:2px solid ${v('primary-color')};outline-offset:2px}
 `;
 
 const MINUS = 'M19,13H5V11H19V13Z';
@@ -222,4 +227,36 @@ export function radioGroup({ options = [], value, onChange, label = '', disabled
   }));
   if (!radios.some((r) => r.tabIndex === 0) && radios[0]) radios[0].tabIndex = 0;
   return group;
+}
+
+// toggleGroup({options: [{value, label, icon}], value, onChange, disabled, label}): a row of
+// two or three exclusive buttons (a segmented control), HA's ha-button-toggle-group.
+// icon: an MDI path. With an icon, the label becomes the button's accessible name.
+export function toggleGroup({ options = [], value, onChange, disabled = false, label = '' } = {}) {
+  let current = value;
+  if (hasHa('ha-button-toggle-group')) {
+    const g = el('ha-button-toggle-group', { 'aria-label': label || null });
+    Object.assign(g, {
+      buttons: options.map((o) => ({ label: o.label, value: String(o.value), iconPath: o.icon })),
+      active: current == null ? undefined : String(current), disabled,
+    });
+    g.addEventListener('value-changed', (e) => {
+      e.stopPropagation();
+      const o = options.find((x) => String(x.value) === String(e.detail?.value));
+      if (!o || o.value === current) return;
+      current = o.value;
+      onChange?.(o.value);
+    });
+    return g;
+  }
+  const row = el('div', { class: 'hpk-toggles', role: 'group', 'aria-label': label || null },
+    options.map((o) => el('button', { type: 'button', class: 'hpk-toggle', disabled, 'aria-pressed': String(o.value === current),
+      'aria-label': o.icon ? o.label : null,
+      onclick: (e) => {
+        if (o.value === current) return;
+        current = o.value;
+        for (const b of row.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+        onChange?.(o.value);
+      } }, o.icon ? mdi(o.icon) : null, o.icon ? null : o.label)));
+  return row;
 }

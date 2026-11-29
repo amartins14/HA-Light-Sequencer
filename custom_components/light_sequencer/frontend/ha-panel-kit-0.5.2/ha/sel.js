@@ -68,7 +68,10 @@ export async function loadPanelCode(component) {
 // fallback control when the label is shown elsewhere (outside the field). `null` values from HA
 // (a cleared field) are passed to onChange as-is; callers decide whether to keep the old value.
 export function sel(hass, selector, value, onChange, opts = {}) {
-  if (hass && customElements.get('ha-selector')) {
+  // HA's color_rgb selector is a native <input type=color>, which opens the OS colour
+  // picker (rule: no browser or OS pop-ups), so colours always use the kit's colour field.
+  // For HA's own colour wheel use colorWheel().
+  if (hass && customElements.get('ha-selector') && !('color_rgb' in selector)) {
     const node = el('ha-selector', { class: opts.class });
     // Select and text fields default to required: otherwise HA shows a clear (x) button whose
     // empty value most apps ignore, so it would do nothing.
