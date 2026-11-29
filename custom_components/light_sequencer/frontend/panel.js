@@ -557,6 +557,8 @@ const HELP = {
     + 'lights, then each floor’s, then the rest of the house. Looping effects then travel along the lights.',
   system: 'Hidden from the Play tab, light popups and select entities. Actions and automations still start it by its ID or name.',
   effects: 'An effect plays on any light, from the light’s popup, or as part of a sequence.',
+  place: 'Where its lights are: one light, one room, one floor, or else the whole house. It shows there on the Play tab '
+    + 'and in light popups, and on that place’s select entity.',
 };
 
 const SHELL_CSS = `
@@ -664,20 +666,17 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
 .text-btn.danger{color:var(--error-color,#db4437)}
 .error{margin:0 0 12px}
 .wrap.wide{max-width:1440px}
-.help{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:50%;flex:none;
-  font-size:12px;font-weight:600;line-height:1;cursor:help;vertical-align:middle;user-select:none;
-  color:var(--secondary-text-color);border:1px solid var(--secondary-text-color);opacity:.8}
-.help:hover,.help:focus-visible,.help.open{opacity:1;color:var(--primary-color);border-color:var(--primary-color);outline:none}
-.help-pop{display:none;position:fixed;z-index:20;
-  padding:8px 12px;border-radius:8px;text-align:left;white-space:normal;
-  font-size:13px;font-weight:400;line-height:1.45;color:var(--primary-text-color);cursor:auto;
-  background:var(--card-background-color,#fff);border:1px solid var(--divider-color,rgba(127,127,127,.3));
-  box-shadow:0 4px 16px rgba(0,0,0,.18)}
-@media (hover:hover){.help:hover .help-pop{display:block}}
-.help:focus-visible .help-pop,.help.open .help-pop{display:block}
-.search .help{margin-right:4px}
-.with-help{display:flex;align-items:center;gap:4px}
-.with-help > ha-selector{flex:1;min-width:0}
+.hl{display:inline-flex;align-items:center;gap:6px;max-width:100%;vertical-align:top}
+.hl>span{min-width:0}
+.help{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;margin:0;border:0;border-radius:50%;background:none;color:var(--secondary-text-color,#727272);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.help svg{display:block;width:18px;height:18px;fill:currentColor}
+.help::after{content:'';position:absolute;inset:-11px}
+.help:hover{color:var(--primary-color,#03a9f4)}
+.help:focus-visible{color:var(--primary-color,#03a9f4);outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
+.tip{position:fixed;z-index:1000;pointer-events:none;width:min(300px,calc(100vw - 16px));box-sizing:border-box;padding:12px 14px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#212121);border:1px solid var(--divider-color,rgba(0,0,0,.12));border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:14px;font-weight:400;line-height:1.45;text-transform:none;letter-spacing:normal}
+@media (prefers-color-scheme:dark){.help{color:var(--secondary-text-color,#9e9e9e)}.tip{background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color,#e1e1e1);border-color:var(--divider-color,rgba(225,225,225,.12))}}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
+.switch-row > ha-selector{flex:none}
 .parts-head{display:flex;align-items:center;gap:4px;margin:24px 4px 8px}
 .parts-head h2{margin:0}
 .parts-head .hint{margin-left:auto}
@@ -714,48 +713,70 @@ header{flex:none;display:block;height:auto;padding:0;font-size:inherit;
   .fab{right:16px;bottom:16px}
 }`;
 
-// A small (?) whose text shows while the pointer is over it (or it has keyboard focus). A click
-// leaves nothing open. On a touch screen a tap shows it until the next tap anywhere or a scroll.
-function help(text) {
-  const close = () => {
-    node.classList.remove('open');
-    window.removeEventListener('pointerdown', close, true);
-    window.removeEventListener('scroll', close, true);
-    node.getRootNode().removeEventListener('scroll', close, true);
-  };
-  // Fixed on screen next to the (?), kept inside the window, so no card or edge cuts it off.
-  const place = () => {
-    const r = node.getBoundingClientRect();
-    const width = Math.min(300, window.innerWidth * 0.8);
-    pop.style.width = `${width}px`;
-    pop.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 8))}px`;
-    const below = r.bottom + 8;
-    pop.style.top = `${below}px`;
-    pop.style.bottom = '';
-    if (below + 120 > window.innerHeight) { pop.style.top = ''; pop.style.bottom = `${window.innerHeight - r.top + 8}px`; }
-  };
-  const pop = el('span', {class: 'help-pop', role: 'tooltip', 'aria-hidden': 'true'}, text);
-  const node = el('span', {class: 'help', role: 'note', tabindex: '0', 'aria-label': text,
-    onpointerenter: place, onfocus: place,
-    onclick: event => { event.preventDefault(); event.stopPropagation(); },
-    onpointerup: event => {
-      if (event.pointerType === 'mouse') return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (node.classList.contains('open')) { close(); return; }
-      place();
-      node.classList.add('open');
-      // The tap that opened it has already gone down; the next one, anywhere, closes it.
-      setTimeout(() => {
-        window.addEventListener('pointerdown', close, true);
-        window.addEventListener('scroll', close, true);
-        // Scrolling inside the panel doesn't reach the window: listen where it happens too.
-        node.getRootNode().addEventListener('scroll', close, true);
-      });
-    },
-    onblur: close},
-  '?', pop);
-  return node;
+// A label with a (?) right after it (the shared help-icon spec). The explanation shows in a
+// tooltip outside any card: while the mouse is over the icon, while it has keyboard focus, or
+// after a tap until the next tap elsewhere or a scroll. Only one shows at a time.
+const HELP_ICON = 'M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,6A4,4 0 0,0 8,10H10A2,2 0 0,1 12,8A2,2 0 0,1 14,10C14,12 11,11.75 11,15H13C13,12.75 16,12.5 16,10A4,4 0 0,0 12,6Z';
+let tip = null;
+let touch = false;
+
+function hideTip() {
+  if (!tip) return;
+  tip.off?.();
+  tip.node.remove();
+  tip = null;
+}
+
+function showTip(btn, text) {
+  hideTip();
+  const r = btn.getBoundingClientRect();
+  const w = Math.min(300, innerWidth - 16);
+  const n = document.createElement('div');
+  n.className = 'tip';
+  n.setAttribute('role', 'tooltip');
+  n.textContent = text;
+  n.style.left = `${Math.max(8, Math.min(r.left - 12, innerWidth - w - 8))}px`;
+  if (r.bottom < innerHeight * 0.6) n.style.top = `${r.bottom + 8}px`;
+  else n.style.bottom = `${innerHeight - r.top + 8}px`;
+  btn.getRootNode().append(n); // The panel's shadow root: outside every card.
+  tip = {btn, node: n};
+}
+
+function hl(label, text) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', HELP_ICON);
+  svg.append(path);
+  const btn = el('button', {type: 'button', class: 'help', 'aria-label': `About ${label}`, 'aria-description': text}, svg);
+  btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') showTip(btn, text); });
+  btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+  btn.addEventListener('focus', () => { if (!touch) showTip(btn, text); });
+  btn.addEventListener('blur', () => { if (!touch) hideTip(); });
+  btn.addEventListener('pointerdown', e => { touch = e.pointerType !== 'mouse'; });
+  btn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!touch) return;
+    if (tip?.btn === btn) { hideTip(); return; }
+    showTip(btn, text);
+    const close = ev => { if (!ev.composedPath().includes(btn)) hideTip(); };
+    // Scrolls inside the panel stay in its shadow root, so listen there as well as on the window.
+    const root = btn.getRootNode();
+    tip.off = () => {
+      removeEventListener('pointerdown', close, true);
+      removeEventListener('scroll', close, true);
+      root.removeEventListener('scroll', close, true);
+    };
+    setTimeout(() => {
+      if (tip?.btn !== btn) return;
+      addEventListener('pointerdown', close, true);
+      addEventListener('scroll', close, true);
+      root.addEventListener('scroll', close, true);
+    }, 0);
+  });
+  return el('span', {class: 'hl'}, el('span', {}, label), btn);
 }
 
 function fire(node, type, detail) {
@@ -1196,10 +1217,10 @@ class LightSequencerPanel extends HTMLElement {
     this._focusSearch = () => input.focus();
     draw();
     return el('div', {class: 'card', style: 'overflow:hidden'},
-      el('div', {class: 'search'}, icon('search'), input,
-        help(collection === 'effects' ? HELP.effects : HELP.overlap)),
-      el('div', {class: 'table-head'}, el('span', {}), el('span', {}, 'Name'),
-        el('span', {}, collection === 'effects' ? 'Effect' : 'Belongs to'), el('span', {}, 'Colours'), el('span', {})),
+      el('div', {class: 'search'}, icon('search'), input),
+      el('div', {class: 'table-head'}, el('span', {}),
+        el('span', {}, collection === 'effects' ? hl('Name', HELP.effects) : 'Name'),
+        el('span', {}, collection === 'effects' ? 'Effect' : hl('Belongs to', HELP.place)), el('span', {}, 'Colours'), el('span', {})),
       rowsBox);
   }
 
@@ -1212,7 +1233,7 @@ class LightSequencerPanel extends HTMLElement {
       onkeydown: event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } }},
     el('span', {class: 'kind'}, icon(place ? PLACE_ICON[place.level] : 'light')),
     el('div', {style: 'min-width:0'},
-      el('div', {class: 'name'}, s.name, s.system ? el('span', {class: 'badge', title: HELP.system}, 'System') : null,
+      el('div', {class: 'name'}, s.name, s.system ? el('span', {class: 'badge'}, 'System') : null,
         on ? el('span', {class: 'live', style: 'margin-left:8px'}, 'Playing') : null),
       el('div', {class: 'sub'}, this.summary(collection, s))),
     el('div', {class: 'where'}, place ? this.placeName(place) : EFFECT_NAME[s.effect || 'flow']),
@@ -1255,8 +1276,8 @@ class LightSequencerPanel extends HTMLElement {
           const t = this.shadowRoot.querySelector('.toolbar .title');
           if (t) t.textContent = item.name || 'New';
         }, {label: 'Name', required: true}),
-        el('div', {class: 'with-help'}, this.sel({boolean: {}}, !!item.system, v => { item.system = !!v; },
-          {label: 'Only for automations'}), help(HELP.system))),
+        el('div', {class: 'switch-row'}, hl('Only for automations', HELP.system),
+          this.sel({boolean: {}}, !!item.system, v => { item.system = !!v; }))),
       item.id ? el('div', {class: 'id-line'}, 'ID: ', el('code', {}, item.id)) : null);
     let main;
     let side;
@@ -1299,12 +1320,12 @@ class LightSequencerPanel extends HTMLElement {
           el('div', {class: 'fields two'},
             this.sel({select: {mode: 'dropdown', options: this.list('effects').map(e => ({value: e.id, label: e.name}))}},
               part.effect || '', v => { part.effect = v || null; this.refreshPlan(); }, {label: 'Effect', required: true}),
-            el('div', {class: 'with-help'}, this.sel({select: {mode: 'dropdown', options: [{value: 'sync', label: 'Together'},
+            this.sel({select: {mode: 'dropdown', options: [{value: 'sync', label: 'Together'},
               {value: 'stagger', label: 'One after another'}]}}, part.mode === 'stagger' ? 'stagger' : 'sync',
-            v => { part.mode = v || 'sync'; redraw(); }, {label: 'Lights play', required: true}), help(HELP.order)),
+            v => { part.mode = v || 'sync'; redraw(); }, {label: 'Lights play', required: true}),
             part.mode === 'stagger' ? this.sel({number: {min: 0, max: 3600, step: 0.05, mode: 'box', unit_of_measurement: 's'}},
               part.offset ?? 0.5, v => { part.offset = Number(v) || 0; this.refreshPlan(); }, {label: 'Time between lights'}) : null),
-          el('div', {class: 'label-small', style: 'margin-top:16px'}, 'Where'),
+          el('div', {class: 'label-small', style: 'margin-top:16px'}, hl('Where', HELP.order)),
           el('div', {class: 'fields two', style: 'margin-top:4px'},
             this.sel({boolean: {}}, !!part.house, v => { part.house = !!v; this.refreshPlan(); }, {label: 'Whole house'}),
             this.sel({floor: {multiple: true}}, list('floors'), setList('floors'), {label: 'Floors'}),
@@ -1320,7 +1341,7 @@ class LightSequencerPanel extends HTMLElement {
         kind, body);
     });
     return [
-      el('div', {class: 'parts-head'}, el('h2', {}, 'Parts'), help(HELP.overlap)),
+      el('div', {class: 'parts-head'}, el('h2', {}, hl('Parts', HELP.overlap))),
       ...cards,
       el('button', {type: 'button', class: 'chip add-part', onclick: () => { parts.push(this.blankPart()); redraw(); }},
         icon('plus'), 'Add part'),
@@ -1382,8 +1403,7 @@ class LightSequencerPanel extends HTMLElement {
       haIcon(mdi), el('span', {class: 'effect-name'}, name))));
     const body = item.effect === 'flow' ? this.flowEditor(item) : this.effectSettings(item);
     return [
-      el('div', {class: 'parts-head'}, el('h2', {}, 'Effect'),
-        help(EFFECTS.map(([, name, , about]) => `${name}: ${about}.`).join(' '))),
+      el('div', {class: 'parts-head'}, el('h2', {}, hl('Effect', EFFECTS.map(([, name, , about]) => `${name}: ${about}.`).join(' ')))),
       cards,
       body,
     ];
@@ -1417,7 +1437,7 @@ class LightSequencerPanel extends HTMLElement {
   section(title, ...children) {
     const flat = children.flat(Infinity).filter(Boolean);
     const notes = flat.filter(node => node.classList?.contains('note')).map(node => node.textContent);
-    return el('section', {class: 'group'}, el('h3', {}, title, notes.length ? help(notes.join(' ')) : null),
+    return el('section', {class: 'group'}, el('h3', {}, notes.length ? hl(title, notes.join(' ')) : title),
       ...flat.filter(node => !node.classList?.contains('note')));
   }
 
@@ -1769,6 +1789,7 @@ class LightSequencerPanel extends HTMLElement {
     const root = this.shadowRoot;
     const scroll = root.querySelector('.content')?.scrollTop;
     const searching = root.activeElement?.type === 'search';
+    hideTip();
     root.innerHTML = '';
     this._selectors = [];
     this._wheelWaiters = [];
