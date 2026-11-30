@@ -10,7 +10,7 @@
 import {
   adopt, kitCss, loadHa, page, card, button as kitButton, iconButton as kitIconButton, icon as kitIcon,
   textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorDialog, tabs as kitTabs, fab,
-} from './ha-panel-kit-0.5.4/index.js';
+} from './ha-panel-kit-0.5.5/index.js';
 
 // The version this file belongs to, from its own URL (panel.js?v=0.7.2). Compared with the
 // server's, so a page still running an older panel asks for a reload.
@@ -1015,7 +1015,8 @@ class LightSequencerPanel extends HTMLElement {
     } else {
       const anyRunning = (this.data?.runs || []).length > 0;
       const list = this.data && this.canEdit && !this.outdated
-        ? [{id: 'play', label: 'Play'}, {id: 'sequences', label: 'Sequences'}, {id: 'effects', label: 'Effects'}] : [];
+        ? [{id: 'play', label: 'Play', icon: ICONS.play}, {id: 'sequences', label: 'Sequences', icon: ICONS.sequence},
+          {id: 'effects', label: 'Effects', icon: ICONS.palette}] : [];
       key = `tab:${this.tab}`;
       opts = {title: 'Sequences', hass: this._hass, narrow: this._narrow, back: null,
         tabs: list.length ? kitTabs({tabs: list, value: this.tab, label: 'Sequences',
