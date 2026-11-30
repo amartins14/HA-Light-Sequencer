@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.2 (unreleased)
+## 0.8.2 (2026-11-30)
 
 - **One top bar on phones.** On a phone, the *Play*, *Sequences* and *Effects* tabs now sit in a bar at the bottom of the screen, each with its icon, as on Home Assistant's own tabbed pages. Before, they sat in a second bar under the header. On wider screens they stay under the header.
 - Uses ha-panel-kit 0.5.5.
