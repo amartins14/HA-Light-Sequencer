@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 (2026-11-30)
+
+- **Header as tall as Home Assistant's own on phones.** In the Home Assistant iPhone app, the Sequences header had a band of empty space above it. It now starts right under the status bar, like the Overview.
+- **Tabs in the header, as on Home Assistant's dashboards.** *Play*, *Sequences* and *Effects* sit in the header row on phones and wide screens. The 0.8.2 bottom bar is gone.
+- Uses ha-panel-kit 0.5.6.
+
 ## 0.8.2 (2026-11-30)
 
 - **One top bar on phones.** On a phone, the *Play*, *Sequences* and *Effects* tabs now sit in a bar at the bottom of the screen, each with its icon, as on Home Assistant's own tabbed pages. Before, they sat in a second bar under the header. On wider screens they stay under the header.
