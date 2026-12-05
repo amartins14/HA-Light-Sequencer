@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.4 (2026-12-05)
+
+Phone layout checked against Home Assistant 2026.12, at 360, 390 and 430 px wide, in light and dark themes.
+
+- **Room cards fit the screen.** On a 360 px phone, a room whose name or sequence names were long pushed every card on that floor past the right edge. Long names now end in an ellipsis inside the card.
+- **Switches line up with their labels.** Home Assistant 2026.12 changed its on/off field, so *Only for automations* sat above its label and *Whole house* and *Repeat until stopped* left a gap below. They are now on the same line as their label.
+- **All three tabs fit in the header.** On a 360 px phone *Effects* was cut off behind a scroll arrow. The tabs are a little narrower on phones.
+- **Light names in a room card are easier to tap.** They were about 20 px tall; on phones they are now 40 px.
+- **Editor titles end in an ellipsis** instead of being cut off mid-word by the header buttons.
+- **A colour's arrows, copy and delete stay on one line** with *Colour 1 of 3* on narrow phones.
+
 ## 0.8.3 (2026-11-30)
 
 - **Header as tall as Home Assistant's own on phones.** In the Home Assistant iPhone app, the Sequences header had a band of empty space above it. It now starts right under the status bar, like the Overview.

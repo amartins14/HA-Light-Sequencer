@@ -9,7 +9,7 @@
 // The page is built once per tab or editor and refreshed in place, so scrolling stays put.
 import {
   adopt, kitCss, loadHa, page, card, button as kitButton, iconButton as kitIconButton, icon as kitIcon,
-  textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorDialog, tabs as kitTabs, fab,
+  textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorDialog, tabs as kitTabs, fab, switchToggle,
 } from './ha-panel-kit-0.5.6/index.js';
 
 // The version this file belongs to, from its own URL (panel.js?v=0.7.2). Compared with the
@@ -590,7 +590,8 @@ const SHELL_CSS = `
 .card-body{padding:12px 16px 16px}
 .live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--primary-color)}
 .live::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
-.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:12px}
+.rooms > *{min-width:0}
 .room-body{padding-top:4px}
 .hpk-card-head .card-head{flex:1;min-width:0;padding:0}
 .content{padding-top:12px}
@@ -633,7 +634,10 @@ const SHELL_CSS = `
 .error{margin:0 0 12px}
 .wrap.wide{max-width:1440px}
 .switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
-.switch-row > ha-selector{flex:none}
+.switch-row > ha-switch,.switch-row > .hpk-switch{flex:none}
+.switch-row > :first-child{min-width:0}
+/* A long title ends in an ellipsis instead of being cut off by the header's buttons. */
+ha-top-app-bar-fixed > [slot=title]:not(.hpk-titletabs){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .parts-head{display:flex;align-items:center;gap:4px;margin:24px 4px 8px}
 .parts-head h2{margin:0}
 .parts-head .hint{margin-left:auto}
@@ -686,7 +690,17 @@ const SHELL_CSS = `
   .table-head{display:none}
   .row{grid-template-columns:32px minmax(0,1fr) 48px;padding:8px 4px 8px 12px}
   .row .where,.row .swatch-cell{display:none}
-  .rooms{grid-template-columns:1fr}
+  .rooms{grid-template-columns:minmax(0,1fr)}
+  /* Light names in a room card are buttons: give them a finger-sized height. */
+  .lamps{gap:0 16px;margin-top:8px;padding-top:4px}
+  .lamp-btn{min-height:40px;font-size:14px}
+  /* Arrows, copy and delete stay on the title's line. */
+  .step-head{flex-wrap:nowrap;gap:0}
+  .step-title{min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width: 600px){
+  /* Play, Sequences and Effects fit in the header row of a 320px phone, with no scroll arrow. */
+  .hpk-titletabs ha-tab-group-tab::part(base){padding-left:12px;padding-right:12px}
 }`;
 
 function fire(node, type, detail) {
@@ -1178,6 +1192,14 @@ class LightSequencerPanel extends HTMLElement {
     return node;
   }
 
+  // A label and HA's switch on one line. Not HA's boolean selector: since HA 2026.12 it puts
+  // the switch at the top of a 56px row, so it no longer lines up with a label beside it.
+  switchRow(label, checked, onChange) {
+    const name = typeof label === 'string' ? label : label.textContent;
+    return el('div', {class: 'switch-row'}, typeof label === 'string' ? el('span', {}, label) : label,
+      switchToggle({checked, onChange: v => onChange(!!v), label: name}));
+  }
+
   editorView() {
     const {collection, item} = this.editor;
     const basics = card({class: 'editor-card'},
@@ -1186,8 +1208,7 @@ class LightSequencerPanel extends HTMLElement {
           item.name = v || '';
           this.setTitle(item.name || 'New');
         }, {label: 'Name', required: true}),
-        el('div', {class: 'switch-row'}, hl('Only for automations', HELP.system),
-          this.sel({boolean: {}}, !!item.system, v => { item.system = !!v; }))),
+        this.switchRow(hl('Only for automations', HELP.system), !!item.system, v => { item.system = v; })),
       item.id ? el('div', {class: 'id-line'}, 'ID: ', el('code', {}, item.id)) : null);
     let main;
     let side;
@@ -1236,7 +1257,7 @@ class LightSequencerPanel extends HTMLElement {
               part.offset ?? 0.5, v => { part.offset = Number(v) || 0; this.refreshPlan(); }, {label: 'Time between lights'}) : null),
           el('div', {class: 'label-small', style: 'margin-top:16px'}, hl('Where', HELP.order)),
           el('div', {class: 'fields two', style: 'margin-top:4px'},
-            this.sel({boolean: {}}, !!part.house, v => { part.house = !!v; this.refreshPlan(); }, {label: 'Whole house'}),
+            this.switchRow('Whole house', !!part.house, v => { part.house = v; this.refreshPlan(); }),
             this.sel({floor: {multiple: true}}, list('floors'), setList('floors'), {label: 'Floors'}),
             this.sel({area: {multiple: true}}, list('areas'), setList('areas'), {label: 'Rooms'}),
             this.sel({entity: {multiple: true, filter: {domain: 'light'}}}, list('lights'), setList('lights'), {label: 'Lights'})),
@@ -1382,7 +1403,7 @@ class LightSequencerPanel extends HTMLElement {
         el('div', {class: 'note'}, 'Set the same fade and stay for every colour at once.'),
         bulk,
         el('div', {class: 'fields two'},
-          this.sel({boolean: {}}, !!item.loop, v => { item.loop = !!v; this.render(); }, {label: 'Repeat until stopped'}),
+          this.switchRow('Repeat until stopped', !!item.loop, v => { item.loop = v; this.render(); }),
           item.loop ? null : this.sel({select: {mode: 'dropdown', options: [
             {value: 'keep', label: 'Stay on the last colour'}, {value: 'restore', label: 'Put the lights back'}]}},
           item.on_finish === 'restore' ? 'restore' : 'keep', v => { item.on_finish = v || 'keep'; },
