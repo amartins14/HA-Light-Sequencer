@@ -799,3 +799,43 @@ def _part(effect, lights=(), mode="sync", offset=0.0):
     mode = mode if mode in ("sync", "stagger") else "sync"
     return {"effect": effect, "lights": list(lights), "areas": [], "floors": [], "house": False,
             "mode": mode, "offset": float(offset or 0.0) if mode == "stagger" else 0.0}
+
+
+# ---- floor plans -----------------------------------------------------------------------------
+# Where lights sit on each floor's plan, for the panel's floor plan picker. Positions are
+# percentages of the plan's width and height; the picture is optional.
+MAX_PLANS = 50
+MAX_POSITIONS = 1000
+ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
+def clean_layout(data):
+    """{"plans": {key: {"image": url or None, "positions": {entity_id: [x, y]}}}}, checked.
+
+    A plan's key is a floor id, or "house" / "other" for lights without a floor."""
+    if not isinstance(data, dict):
+        raise SequenceError("A layout must be an object.")
+    plans = data.get("plans") or {}
+    if not isinstance(plans, dict) or len(plans) > MAX_PLANS:
+        raise SequenceError(f"A layout has at most {MAX_PLANS} floor plans.")
+    out = {}
+    for key, plan in plans.items():
+        if not isinstance(key, str) or not 0 < len(key) <= 100 or not isinstance(plan, dict):
+            raise SequenceError("Each floor plan needs a floor.")
+        image = plan.get("image") or None
+        if image is not None:
+            if not isinstance(image, str) or len(image) > 1000 or not re.match(r"^(/|https?://)", image.strip()):
+                raise SequenceError("The floor plan picture must be a link starting with /, http:// or https://.")
+            image = image.strip()
+        positions = plan.get("positions") or {}
+        if not isinstance(positions, dict) or len(positions) > MAX_POSITIONS:
+            raise SequenceError(f"A floor plan holds at most {MAX_POSITIONS} lights.")
+        clean = {}
+        for entity_id, at in positions.items():
+            if not isinstance(entity_id, str) or not ENTITY_ID.match(entity_id):
+                raise SequenceError(f"Not an entity: {entity_id}.")
+            if not isinstance(at, (list, tuple)) or len(at) != 2:
+                raise SequenceError(f"{entity_id}: a position is [x, y].")
+            clean[entity_id] = [round(_number(v, "A position", 0, 100), 2) for v in at]
+        out[key] = {"image": image, "positions": clean}
+    return {"plans": out}

@@ -12,11 +12,12 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .engine import Engine, LightIO
-from .model import Library, SequenceError, Topology, migrate_v1, service_call
+from .model import Library, SequenceError, Topology, clean_layout, migrate_v1, service_call
 
 _LOGGER = logging.getLogger(__name__)
 STORAGE_KEY = f"{DOMAIN}.data"
 STORAGE_VERSION = 2
+LAYOUT_KEY = f"{DOMAIN}.layout"
 
 
 class LibraryStore(Store):
@@ -77,11 +78,17 @@ class Manager:
         self.hass = hass
         self._store = LibraryStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self.library = Library()
+        self._layout_store = Store(hass, 1, LAYOUT_KEY)
+        self.layout = {"plans": {}}
         self.engine = Engine(HassLightIO(hass), on_change=self.changed)
         self._listeners = set()
 
     async def load(self):
         self.library = Library(await self._store.async_load())
+        try:
+            self.layout = clean_layout(await self._layout_store.async_load() or {})
+        except SequenceError:
+            _LOGGER.warning("Light Sequencer: the floor plan layout couldn't be read; starting with an empty one")
 
     def topology(self):
         return topology(self.hass)
@@ -135,6 +142,12 @@ class Manager:
         self.library.delete(collection, item_id)
         await self._store.async_save(self.library.data)
         self.changed()
+
+    async def save_layout(self, layout):
+        self.layout = clean_layout(layout)
+        await self._layout_store.async_save(self.layout)
+        self.changed()
+        return self.layout
 
     # ---- permissions ---------------------------------------------------------------------
     async def user(self, user_id):

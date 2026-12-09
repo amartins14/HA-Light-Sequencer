@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0 (2026-12-09)
+
+A floor plan of your lights at the top of the Play tab.
+
+- **Pick lights on a plan.** Each floor is drawn with its lights where they are, glowing in their current colour. Tap lights to pick them, or drag a box across several; Shift or Ctrl adds to what is picked. A long press opens a light's own popup.
+- **One room at a time.** Chips above the plan switch floors or zoom into a single room.
+- **Set the picked lights together:** on/off, brightness, white, a colour wheel (long-press for a bigger one) and quick colours.
+- **Play an effect on just the picked lights**, and stop it again, from a row under the controls.
+- **A row of scenes** for the floor or room shown.
+- **Arrange (admins):** add a picture of the floor plan, by upload or link, and drag each light to its place. Without a picture, rooms are drawn as boxes from Home Assistant's areas.
+- New websocket command `light_sequencer/save_layout` (admins); the plan is stored in `.storage/light_sequencer.layout`.
+
 ## 0.8.4 (2026-12-05)
 
 Phone layout checked against Home Assistant 2026.12, at 360, 390 and 430 px wide, in light and dark themes.

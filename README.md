@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.8.4-18BCF2?style=for-the-badge" alt="Version 0.8.4">
+  <img src="https://img.shields.io/badge/version-0.9.0-18BCF2?style=for-the-badge" alt="Version 0.9.0">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -46,7 +46,7 @@ Requires Home Assistant **2026.10** or newer.
 
 It is laid out like Home Assistant's own settings pages, in three tabs:
 
-- **Play:** room cards in a grid, grouped by floor. Each card shows the sequences that belong to that room as buttons: press one to play it, and press it again to stop it. The room's lights are listed with their current colour; pick one to open its controls. Floor sequences sit next to each floor, and whole-house sequences at the top. A room card's **+** starts a new sequence for that room. *Stop all* stops everything.
+- **Play:** a **floor plan** of your lights at the top (see below), then room cards in a grid, grouped by floor. Each card shows the sequences that belong to that room as buttons: press one to play it, and press it again to stop it. The room's lights are listed with their current colour; pick one to open its controls. Floor sequences sit next to each floor, and whole-house sequences at the top. A room card's **+** starts a new sequence for that room. *Stop all* stops everything.
 - **Sequences:** every sequence in one searchable list, showing where it belongs. Pick a row to edit it; ▶ plays it.
 - **Effects:** every effect in one searchable list.
 
@@ -67,6 +67,18 @@ To build one:
 3. Add more parts for other places or other effects, or a part that plays another sequence.
 
 An effect or sequence that another sequence still uses can't be deleted. The panel names what uses it.
+
+### The floor plan
+
+The top of the Play tab shows each floor as a plan with its lights where they are, lit in their current colour. Pick lights on it, then set them all at once:
+
+- **Pick:** tap a light to add or remove it, or drag a box across several. Shift (or Ctrl) and drag adds to what is picked. Tapping empty space lets go of them all. A long press (or double click) on a light opens its own popup.
+- **Floors and rooms:** the chips above the plan switch floors, or zoom into **one room** at a time. Lights picked outside the room you open are let go, so the controls only act on lights you can see.
+- **Set them:** on/off, brightness, white (for lights that have it), the colour wheel (long-press it for a bigger one) and quick colours. Each setting goes only to the picked lights that support it.
+- **Play an effect on them:** any of your effects, on just the picked lights. Press it again to stop it.
+- **Scenes:** Home Assistant's scenes in the rooms shown (or the floor, with scenes in no room), one tap to start.
+
+With no picture, each floor's rooms (Home Assistant's areas) are drawn as boxes with their lights inside. An admin can press **Arrange** (the four arrows): upload a picture of the floor plan or give a link (for example `/local/floorplan.png`), drag each light to its place, and **Save**. Places are kept per floor, on the server, so every device shows the same plan.
 
 ### Upgrading from 0.6 or earlier
 
