@@ -238,3 +238,17 @@ def test_migration_keeps_every_id_and_what_it_plays():
     assert lib.placement("rs_party", t) == ("room", "living") and lib.placement("rgs_wing", t) == ("floor", "first")
     assert lib.placement("ls_warm", t) == ("house", "house")
     assert model.migrate_v1(None) == {"effects": {}, "sequences": {}}
+
+
+def test_floor_plan_layout_is_checked():
+    layout = model.clean_layout({"plans": {"ground": {"image": " /local/plan.png ",
+                                                      "positions": {"light.my_sofa": [12.345, 100]}}}})
+    assert layout == {"plans": {"ground": {"image": "/local/plan.png", "positions": {"light.my_sofa": [12.35, 100]}}}}
+    assert model.clean_layout({}) == {"plans": {}}
+    for bad in ({"plans": {"g": {"positions": {"light.x": [101, 0]}}}},
+                {"plans": {"g": {"positions": {"not an entity": [1, 1]}}}},
+                {"plans": {"g": {"positions": {"light.x": [1]}}}},
+                {"plans": {"g": {"image": "javascript:alert(1)"}}},
+                {"plans": {"": {}}}, []):
+        with pytest.raises(SequenceError):
+            model.clean_layout(bad)

@@ -56,7 +56,7 @@ def _for_user(manager, user, topo, data):
 
 
 def register(hass):
-    for handler in (ws_state, ws_save, ws_delete, ws_for_light, ws_start, ws_stop, ws_subscribe):
+    for handler in (ws_state, ws_save, ws_delete, ws_for_light, ws_start, ws_stop, ws_subscribe, ws_save_layout):
         websocket_api.async_register_command(hass, handler)
 
 
@@ -94,8 +94,10 @@ async def ws_state(hass, connection, msg):
     for sid in data["sequences"]:
         level, target = manager.library.placement(sid, topo)
         placement[sid] = {"level": level, "target": target, "lights": sorted(e for e in manager.library.plan(sid, topo) if e in seen)}
+    layout = {"plans": {k: {**p, "positions": {e: v for e, v in p["positions"].items() if e in seen}}
+                        for k, p in manager.layout["plans"].items()}}
     connection.send_result(msg["id"], {
-        "version": VERSION, "can_edit": admin, **data, "placement": placement,
+        "version": VERSION, "layout": layout, "can_edit": admin, **data, "placement": placement,
         "areas": sorted(({"id": k, **v} for k, v in areas.items()), key=lambda a: a["name"].lower()),
         "floors": [{"id": k, **v} for k, v in floors.items()],
         "lights": lights, "runs": _visible_runs(manager, user)})
@@ -109,6 +111,15 @@ async def ws_state(hass, connection, msg):
 async def ws_save(hass, connection, msg):
     saved = await _manager(hass).save(msg["collection"], msg["item"])
     connection.send_result(msg["id"], saved)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/save_layout", vol.Required("layout"): dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+@_guard
+async def ws_save_layout(hass, connection, msg):
+    """Where lights sit on each floor plan, and the plans' pictures."""
+    connection.send_result(msg["id"], await _manager(hass).save_layout(msg["layout"]))
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/delete",

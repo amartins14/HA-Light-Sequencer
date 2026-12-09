@@ -11,6 +11,7 @@ import {
   adopt, kitCss, loadHa, page, card, button as kitButton, iconButton as kitIconButton, icon as kitIcon,
   textField, sel as kitSel, ask, helpLabel as hl, hideTip, colorDialog, tabs as kitTabs, fab, switchToggle,
 } from './ha-panel-kit-0.5.6/index.js';
+import {FloorPlan, planCss} from './plan.js';
 
 // The version this file belongs to, from its own URL (panel.js?v=0.7.2). Compared with the
 // server's, so a page still running an older panel asks for a reload.
@@ -729,6 +730,7 @@ class LightSequencerPanel extends HTMLElement {
     this._selectors = this._selectors.filter(node => node.isConnected);
     for (const node of this._selectors) node.hass = hass;
     this.paintLamps();
+    this.floorPlan?.setHass();
     if (first) {
       // HA loads its elements lazily; have them all before the first render (kit rule).
       loadHa(hass).catch(() => false).then(() => this.load()).then(() => this.subscribe());
@@ -1087,7 +1089,18 @@ class LightSequencerPanel extends HTMLElement {
         })) : null));
   }
 
+  // The floor plan at the top of the Play tab: pick lights on it and set them.
+  planView() {
+    if (!this.data.lights.length) return null;
+    this.floorPlan ??= new FloorPlan(this);
+    return this.floorPlan.render();
+  }
+
   playView() {
+    return [this.planView(), this.roomsView()];
+  }
+
+  roomsView() {
     if (!this.list('sequences').some(s => !s.system)) {
       return card({class: 'empty-state'},
         el('div', {class: 'big'}, icon('sequence')),
@@ -1713,7 +1726,7 @@ class LightSequencerPanel extends HTMLElement {
     this._onStep = null;
     this._focusSearch = null;
     this.refreshPlan = () => {};
-    if (!this._style) this._style = el('style', {}, CSS + SHELL_CSS);
+    if (!this._style) this._style = el('style', {}, CSS + SHELL_CSS + planCss);
     if (!this._style.isConnected) root.prepend(this._style);
     const wrap = (...nodes) => el('div', {class: 'content'}, el('div', {class: 'wrap'}, ...nodes));
     let shown;

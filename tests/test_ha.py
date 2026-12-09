@@ -193,7 +193,15 @@ async def check(hass):
     assert hass.states.get("select.my_bed_sequence").attributes["options"] == ["Off", "Night", "Upstairs"]
 
     # A non-admin sees only what covers lights they can see, trimmed to those lights.
+    # Floor plans: admins place lights; others see only their own lights' places.
+    plan = {"plans": {ground.floor_id: {"image": "/local/plan.png",
+                                        "positions": {"light.my_tv": [10, 20], "light.my_sofa": [30, 40]}}}}
+    assert (await ws(hass, guest, "save_layout", layout=plan))["error"] == "unauthorized"
+    assert (await ws(hass, admin, "save_layout", layout=plan))["plans"][ground.floor_id]["positions"]["light.my_tv"] == [10, 20]
+    assert (await ws(hass, admin, "save_layout", layout={"plans": {"x": {"image": "nope"}}}))["error"] == "light_sequencer_error"
+    assert json.loads((storage / "light_sequencer.layout").read_text())["data"] == plan
     seen = await ws(hass, guest, "state")
+    assert seen["layout"]["plans"][ground.floor_id]["positions"] == {"light.my_tv": [10, 20]}
     assert seen["can_edit"] is False and state["can_edit"] is True
     assert [(l["entity_id"], l["can_control"]) for l in seen["lights"]] == [("light.my_tv", True)]
     assert [a["id"] for a in seen["areas"]] == [living.id] and [f["id"] for f in seen["floors"]] == [ground.floor_id]
