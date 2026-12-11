@@ -156,6 +156,17 @@ docker run --rm -v "$PWD:/work" -w /work --entrypoint sh ghcr.io/home-assistant/
 
 CI runs these on Home Assistant 2026.10.1 and 2026.11.3, plus hassfest and the HACS check. Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md).
 
+### Secret scanning (optional)
+
+A [gitleaks](https://github.com/gitleaks/gitleaks) pre-commit hook is set up in `.pre-commit-config.yaml` to stop you committing tokens or passwords by mistake. It's opt-in and doesn't run in CI. To enable it:
+
+```
+pip install pre-commit
+pre-commit install
+```
+
+From then on, each `git commit` scans the staged changes and blocks the commit if it finds a secret. Run `pre-commit run gitleaks --all-files` to scan the whole tree, and `pre-commit autoupdate` to move to a newer gitleaks. To skip it once, use `git commit --no-verify` (only for a known false positive).
+
 ## Support
 
 Light Sequencer is free and open source. If it is useful to you, you can buy me a coffee on
