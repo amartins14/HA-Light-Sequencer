@@ -1,5 +1,7 @@
 """Effects and sequences: validation, references, how parts resolve to lights, and the migration
 from the old five-level store."""
+import logging
+
 import pytest
 
 from conftest import model
@@ -252,3 +254,21 @@ def test_floor_plan_layout_is_checked():
                 {"plans": {"": {}}}, []):
         with pytest.raises(SequenceError):
             model.clean_layout(bad)
+
+
+def test_floor_plan_pictures_must_be_local_paths():
+    for good in ("/api/image/serve/abc123/512x512", "/local/plan.png", " /local/a b.png "):
+        assert model.clean_layout({"plans": {"g": {"image": good}}})["plans"]["g"]["image"] == good.strip()
+    for bad in ("//evil/x.png", "https://x/y.png", "http://x/y.png", "/\\evil/x.png", "/\\t/evil/x.png", "local/plan.png"):
+        with pytest.raises(SequenceError):
+            model.clean_layout({"plans": {"g": {"image": bad}}})
+
+
+def test_stored_layout_with_external_picture_is_kept_without_it(caplog):
+    stored = {"plans": {"a": {"image": "https://x/y.png", "positions": {"light.my_sofa": [10, 20]}},
+                        "b": {"image": "/local/b.png", "positions": {"light.my_tv": [30, 40]}}}}
+    with caplog.at_level(logging.WARNING):
+        layout = model.clean_layout(stored, drop_bad_images=True)
+    assert layout["plans"]["a"] == {"image": None, "positions": {"light.my_sofa": [10, 20]}}
+    assert layout["plans"]["b"] == {"image": "/local/b.png", "positions": {"light.my_tv": [30, 40]}}
+    assert any("dropped the picture" in r.message for r in caplog.records)

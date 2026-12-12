@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 (2026-12-12)
+
+Floor plan pictures must now be local.
+
+- **Local pictures only.** A floor plan picture has to be a path on this Home Assistant, such as an upload or `/local/floorplan.png`. Links to other websites (`https://...`, `//...`) are refused when saving.
+- **Older plans keep working.** If a saved plan already uses an outside link, Home Assistant logs a warning and shows that floor without the picture. Its lights and other floors are kept.
+
 ## 0.9.0 (2026-12-09)
 
 A floor plan of your lights at the top of the Play tab.

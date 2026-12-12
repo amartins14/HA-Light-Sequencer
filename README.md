@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.9.0-18BCF2?style=for-the-badge" alt="Version 0.9.0">
+  <img src="https://img.shields.io/badge/version-0.9.1-18BCF2?style=for-the-badge" alt="Version 0.9.1">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -78,7 +78,7 @@ The top of the Play tab shows each floor as a plan with its lights where they ar
 - **Play an effect on them:** any of your effects, on just the picked lights. Press it again to stop it.
 - **Scenes:** Home Assistant's scenes in the rooms shown (or the floor, with scenes in no room), one tap to start.
 
-With no picture, each floor's rooms (Home Assistant's areas) are drawn as boxes with their lights inside. An admin can press **Arrange** (the four arrows): upload a picture of the floor plan or give a link (for example `/local/floorplan.png`), drag each light to its place, and **Save**. Places are kept per floor, on the server, so every device shows the same plan.
+With no picture, each floor's rooms (Home Assistant's areas) are drawn as boxes with their lights inside. An admin can press **Arrange** (the four arrows): upload a picture of the floor plan or give a local link (for example `/local/floorplan.png`), drag each light to its place, and **Save**. Places are kept per floor, on the server, so every device shows the same plan.
 
 ### Upgrading from 0.6 or earlier
 

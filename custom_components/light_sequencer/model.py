@@ -16,6 +16,7 @@ the house. On a tie, the later part wins.
 """
 from dataclasses import dataclass, field
 import colorsys
+import logging
 import math
 import re
 import uuid
@@ -807,12 +808,18 @@ def _part(effect, lights=(), mode="sync", offset=0.0):
 MAX_PLANS = 50
 MAX_POSITIONS = 1000
 ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+# Same-origin paths only: one leading "/", not "//host" or "/\host" (browsers read both as another host).
+LOCAL_PATH = re.compile(r"^/(?![/\\])")
+_LOGGER = logging.getLogger(__name__)
 
 
-def clean_layout(data):
+def clean_layout(data, drop_bad_images=False):
     """{"plans": {key: {"image": url or None, "positions": {entity_id: [x, y]}}}}, checked.
 
-    A plan's key is a floor id, or "house" / "other" for lights without a floor."""
+    A plan's key is a floor id, or "house" / "other" for lights without a floor.
+
+    With drop_bad_images (used for stored layouts) a picture that isn't a local path is dropped
+    with a warning instead of failing the whole layout."""
     if not isinstance(data, dict):
         raise SequenceError("A layout must be an object.")
     plans = data.get("plans") or {}
@@ -824,9 +831,13 @@ def clean_layout(data):
             raise SequenceError("Each floor plan needs a floor.")
         image = plan.get("image") or None
         if image is not None:
-            if not isinstance(image, str) or len(image) > 1000 or not re.match(r"^(/|https?://)", image.strip()):
-                raise SequenceError("The floor plan picture must be a link starting with /, http:// or https://.")
-            image = image.strip()
+            if not isinstance(image, str) or len(image) > 1000 or not LOCAL_PATH.match(image.strip()):
+                if not drop_bad_images:
+                    raise SequenceError("The floor plan picture must be a local path starting with a single /, such as /local/floorplan.png.")
+                _LOGGER.warning("Light Sequencer: dropped the picture of floor plan %r; only local paths starting with / are allowed", key)
+                image = None
+            else:
+                image = image.strip()
         positions = plan.get("positions") or {}
         if not isinstance(positions, dict) or len(positions) > MAX_POSITIONS:
             raise SequenceError(f"A floor plan holds at most {MAX_POSITIONS} lights.")
