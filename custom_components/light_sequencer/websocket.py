@@ -94,8 +94,19 @@ async def ws_state(hass, connection, msg):
     for sid in data["sequences"]:
         level, target = manager.library.placement(sid, topo)
         placement[sid] = {"level": level, "target": target, "lights": sorted(e for e in manager.library.plan(sid, topo) if e in seen)}
+    plans = manager.layout["plans"]
+    if not admin:
+        # Only the plans the user can see, as the panel groups them: a visible floor, "other" for
+        # lights with no room or no known floor, "house" when the home has no floors at all.
+        keep = set(floors)
+        if topo.floors:
+            if any(topo.areas.get(l["area_id"], {}).get("floor_id") not in topo.floors for l in lights):
+                keep.add("other")
+        elif lights:
+            keep.add("house")
+        plans = {k: p for k, p in plans.items() if k in keep}
     layout = {"plans": {k: {**p, "positions": {e: v for e, v in p["positions"].items() if e in seen}}
-                        for k, p in manager.layout["plans"].items()}}
+                        for k, p in plans.items()}}
     connection.send_result(msg["id"], {
         "version": VERSION, "layout": layout, "can_edit": admin, **data, "placement": placement,
         "areas": sorted(({"id": k, **v} for k, v in areas.items()), key=lambda a: a["name"].lower()),
