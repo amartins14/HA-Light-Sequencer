@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.3 (2026-12-22)
+
+- **Releases carry their own download.** Each GitHub release now has a `light_sequencer.zip`, and HACS installs and updates from it. Nothing in the integration itself changes.
+- **Releases can be checked.** `python scripts/verify_release.py` confirms that a release's zip matches the checked-out code.
+
+## 0.9.2 (2026-12-12)
+
+- **Safer floor plan picture paths.** A picture path with a backslash, or with a tab, line break or other control character anywhere in it, is now refused when saving. Browsers ignore tabs and line breaks in links, so such a path could have pointed at another website. A stored plan with such a path loses only its picture, with a warning in the log.
+
+## 0.9.1 (2026-12-12)
+
+Floor plan pictures must now be local.
+
+- **Local pictures only.** A floor plan picture has to be a path on this Home Assistant, such as an upload or `/local/floorplan.png`. Links to other websites (`https://...`, `//...`) are refused when saving.
+- **Older plans keep working.** If a saved plan already uses an outside link, Home Assistant logs a warning and shows that floor without the picture. Its lights and other floors are kept.
+
 ## 0.9.0 (2026-12-09)
 
 A floor plan of your lights at the top of the Play tab.

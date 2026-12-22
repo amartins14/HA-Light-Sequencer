@@ -1,0 +1,43 @@
+name: Release
+
+# Attaches light_sequencer.zip to a release that already exists. HACS installs that file
+# (hacs.json: zip_release). The release and its notes are never created or edited here.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of an existing release, for example v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - name: Check the tag against manifest.json
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("custom_components/light_sequencer/manifest.json"))["version"])')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG doesn't match manifest.json version $version"
+            exit 1
+          fi
+      - name: Build light_sequencer.zip
+        # Tracked files only, with manifest.json at the zip root: HACS extracts it straight
+        # into custom_components/light_sequencer.
+        run: git archive --format=zip -o "$RUNNER_TEMP/light_sequencer.zip" "refs/tags/$TAG:custom_components/light_sequencer"
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/light_sequencer.zip" --clobber --repo "$GITHUB_REPOSITORY"

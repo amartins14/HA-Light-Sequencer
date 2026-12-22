@@ -86,7 +86,7 @@ class Manager:
     async def load(self):
         self.library = Library(await self._store.async_load())
         try:
-            self.layout = clean_layout(await self._layout_store.async_load() or {})
+            self.layout = clean_layout(await self._layout_store.async_load() or {}, drop_bad_images=True)
         except SequenceError:
             _LOGGER.warning("Light Sequencer: the floor plan layout couldn't be read; starting with an empty one")
 
