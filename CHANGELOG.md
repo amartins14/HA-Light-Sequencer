@@ -2,7 +2,7 @@
 
 ## 0.9.5 (2026-12-22)
 
-- **Clearer documentation.** The README is reorganised, with separate install and update steps for the Marketplace, HACS and the release zip, and new sections on limits, restarting and removing, and the files that are kept. The security policy now describes what users who aren't administrators can play and see. Nothing in the integration itself changes.
+- **Clearer documentation.** The README is reorganised, with separate install and update steps for the Marketplace, HACS and the release zip, and new sections on limits, restarting and removing, and the files that are kept. It now has screenshots, taken with made-up sample data. The security policy now describes what users who aren't administrators can play and see. Nothing in the integration itself changes.
 
 ## 0.9.4 (2026-12-22)
 

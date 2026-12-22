@@ -22,6 +22,13 @@
   <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=light_sequencer"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add the Light Sequencer integration"></a>
 </p>
 
+<p align="center">
+  <img src="docs/images/floor-plan.jpg" alt="Play tab: a floor plan with the living room lights picked, the colour controls and effects beside it, and room cards underneath" width="49%">
+  <img src="docs/images/sequence-editor.jpg" alt="Sequence editor: Movie night plays sunset colours one after another across the living room, with a What plays where list" width="49%">
+</p>
+
+<sub>Screenshots use made-up sample data and HA's dark theme; the panel follows whatever theme you use.</sub>
+
 ---
 
 ## Contents
@@ -63,6 +70,11 @@ Where two parts cover the same light, the more specific choice wins: a light bea
 | 🔒 **Permissions** | Only administrators edit; everyone else plays only on lights they can control. |
 | 🎨 **Native feel** | Built from Home Assistant's own elements, so your theme applies. Every colour setting takes a colour or a white, and each effect has a live preview. |
 
+<p align="center">
+  <img src="docs/images/effects.jpg" alt="Effects tab: a searchable list of effects with their kind and colours, one marked System" width="49%">
+  <img src="docs/images/effect-editor.jpg" alt="Effect editor: a Flow effect with its four colours in order and a live preview" width="49%">
+</p>
+
 ## Install
 
 Requires Home Assistant **2026.10** or newer. All three ways end the same: restart, then add the integration.
@@ -103,6 +115,8 @@ Use this on Home Assistant 2026.10, which has no Marketplace.
 
 ### The Sequences panel
 
+<img src="docs/images/phone.jpg" alt="The Play tab on a phone" width="240" align="right">
+
 It is laid out like Home Assistant's own settings pages, in three tabs:
 
 - **Play:** a **floor plan** of your lights at the top (see below), then room cards in a grid, grouped by floor. Each card shows the sequences that belong to that room as buttons: press one to play it, and press it again to stop it. The room's lights are listed with their current colour; pick one to open its controls. Floor sequences sit next to each floor, and whole-house sequences at the top. A room card's **+** starts a new sequence for that room. Administrators also get *Stop all*, which stops everything.
@@ -142,11 +156,15 @@ With no picture, each floor's rooms (Home Assistant's areas) are drawn as boxes 
 
 ### The light popup (everyone)
 
+<img src="docs/images/light-popup.jpg" alt="A light's popup with the Sequences section: Movie night is playing here, with play and stop buttons" width="300" align="right">
+
 Open any light, from a dashboard or anywhere else. Below the controls, a **Sequences** section lists the sequences that cover that light, by where they belong: *This light*, its *Room*, its *Floor* and *House*. *Effects* lists every effect, to play on this light alone. Pick one of these, then press ▶ or ■. *Playing here* marks what currently drives this light.
 
 Users see the section only for lights they can read. An admin plays a sequence on all its lights. Other users play it only on the lights they can control and the rest are left alone; a sequence with none of their lights is refused. Stopping works the same way: a non-admin stops a sequence only on their own lights.
 
 The section extends Home Assistant's own popup. It hooks the `more-info-light` element through Lit's public `updated` lifecycle and adds one element. If a future Home Assistant release changes that element, the section stops appearing and nothing else changes.
+
+<br clear="right">
 
 ### Effects
 
