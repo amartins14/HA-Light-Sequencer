@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.5 (2026-12-22)
+
+- **Clearer documentation.** The README is reorganised, with separate install and update steps for the Marketplace, HACS and the release zip, and new sections on limits, restarting and removing, and the files that are kept. The security policy now describes what users who aren't administrators can play and see. Nothing in the integration itself changes.
+
 ## 0.9.4 (2026-12-22)
 
 - **Floor plans only for what you can see.** Users who are not administrators now only get the floor plans that contain a light they can see; other plans are no longer sent to them.
