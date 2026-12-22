@@ -163,7 +163,7 @@ The section extends Home Assistant's own popup. It hooks the `more-info-light` e
 
 **One after another:** in a sequence part set to *one after another*, looping effects (Flow with loop, Colour loop, Breathe) start on every light at once, each light that many seconds behind the previous one. Colours then travel along the lights. Effects that play once start one light after another instead. Candle and Twinkle are random per light anyway.
 
-**Speed:** smart bulbs take only a few commands a second, and Zigbee networks slow down when many lights get commands at once. The generated effects lean on each bulb's own fades. At their default settings they send about one command a second per light or fewer; at the fastest settings, up to about three. *Flow* sends what you put in it, so very short steps can be more than a light keeps up with.
+**Speed:** smart bulbs take only a few commands a second, and Zigbee networks slow down when many lights get commands at once. The generated effects lean on each bulb's own fades. At their default settings they send about one command a second per light or fewer (*Strobe* about two while it flashes); at the fastest settings, up to about three. *Flow* sends what you put in it, so very short steps can be more than a light keeps up with.
 
 ### System effects and sequences
 
