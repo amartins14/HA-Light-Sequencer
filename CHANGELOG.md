@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.4
+
+- In ws_state, filter layout.plans for non-admins to plan keys the user can see, and extend the test_ha guest assertions.
+
 ## 0.9.3 (2026-12-22)
 
 - **Releases carry their own download.** Each GitHub release now has a `light_sequencer.zip`, and HACS installs and updates from it. Nothing in the integration itself changes.
