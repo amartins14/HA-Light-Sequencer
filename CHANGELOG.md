@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3 (2026-12-22)
+
+- **Releases carry their own download.** Each GitHub release now has a `light_sequencer.zip`, and HACS installs and updates from it. Nothing in the integration itself changes.
+- **Releases can be checked.** `python scripts/verify_release.py` confirms that a release's zip matches the checked-out code.
+
 ## 0.9.2 (2026-12-12)
 
 - **Safer floor plan picture paths.** A picture path with a backslash, or with a tab, line break or other control character anywhere in it, is now refused when saving. Browsers ignore tabs and line breaks in links, so such a path could have pointed at another website. A stored plan with such a path loses only its picture, with a warning in the log.

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/Marketplace-Custom%20repository-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from the Home Assistant Marketplace as a custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.10%2B-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.10 or newer">
-  <img src="https://img.shields.io/badge/version-0.9.2-18BCF2?style=for-the-badge" alt="Version 0.9.2">
+  <img src="https://img.shields.io/badge/version-0.9.3-18BCF2?style=for-the-badge" alt="Version 0.9.3">
   <a href="https://github.com/amartins14/HA-Light-Sequencer/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI"></a>
   <a href="https://ko-fi.com/amdeploy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -35,6 +35,8 @@ Where two parts cover the same light, the more specific choice wins: a light bea
 ## Install
 
 **HACS:** use the button above, or in HACS open ⋮ → *Custom repositories*, add `https://github.com/amartins14/HA-Light-Sequencer` as an *Integration*, install **Light Sequencer** and restart Home Assistant. Then go to Settings → Devices & services → Add integration → **Light Sequencer**.
+
+**Updates:** new versions reach Home Assistant as [GitHub releases](https://github.com/amartins14/HA-Light-Sequencer/releases). HACS offers each one as an update; install it there and restart Home Assistant.
 
 **Manual:** copy `custom_components/light_sequencer` into your `config/custom_components/`, restart, and add the integration.
 
@@ -155,6 +157,23 @@ docker run --rm -v "$PWD:/work" -w /work --entrypoint sh ghcr.io/home-assistant/
 - `tests/test_ha.py` boots a real Home Assistant with test lights (`tests/fake_light`). It starts from a 0.6 store, which is converted on setup, then sets the integration up through its config flow and builds effects and sequences through the websocket API. It then checks permissions, the select entities and the actions, and finally reloads and unloads. It is skipped when Home Assistant isn't installed.
 
 CI runs these on Home Assistant 2026.10.1 and 2026.11.3, plus hassfest and the HACS check. Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md).
+
+### Releases
+
+1. Bump the version in `manifest.json`, `const.py` and the README badge, and add a dated CHANGELOG entry. `tests/test_release.py` fails if they disagree.
+2. Publish a GitHub release for the tag `v<version>`.
+3. The [release workflow](.github/workflows/release.yml) then attaches `light_sequencer.zip`: the tracked files of `custom_components/light_sequencer` at that tag, with `manifest.json` at the zip root. It fails, attaching nothing, if the tag doesn't match `manifest.json`. It doesn't touch the release or its notes.
+4. HACS downloads that zip when the update is installed.
+
+To check that a release serves what you have checked out:
+
+```
+python scripts/verify_release.py
+```
+
+It exits 0 only when the published release `v<version>`, with the version taken from `manifest.json`, has a `light_sequencer.zip` whose files match `custom_components/light_sequencer` at `HEAD` (uncommitted changes aren't counted). Otherwise it says why and exits 1. It needs Python 3 and git, but no token or secrets file. It waits up to 5 minutes for the release and its zip; change that with `--timeout SECONDS`. It checks GitHub only, not your Home Assistant.
+
+If the zip is missing from a release, HACS can't download that version. Run the workflow again from the **Actions** tab (*Release* → *Run workflow*) with the tag, or with `gh workflow run release.yml -f tag=v<version>`. It replaces the file if it's already there.
 
 ### Secret scanning (optional)
 
