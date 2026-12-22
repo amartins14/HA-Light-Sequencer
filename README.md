@@ -165,6 +165,14 @@ CI runs these on Home Assistant 2026.10.1 and 2026.11.3, plus hassfest and the H
 3. The [release workflow](.github/workflows/release.yml) then attaches `light_sequencer.zip`: the tracked files of `custom_components/light_sequencer` at that tag, with `manifest.json` at the zip root. It fails, attaching nothing, if the tag doesn't match `manifest.json`. It doesn't touch the release or its notes.
 4. HACS downloads that zip when the update is installed.
 
+To check that a release serves what you have checked out:
+
+```
+python scripts/verify_release.py
+```
+
+It exits 0 only when the published release `v<version>`, with the version taken from `manifest.json`, has a `light_sequencer.zip` whose files match `custom_components/light_sequencer` at `HEAD` (uncommitted changes aren't counted). Otherwise it says why and exits 1. It needs Python 3 and git, but no token or secrets file. It waits up to 5 minutes for the release and its zip; change that with `--timeout SECONDS`. It checks GitHub only, not your Home Assistant.
+
 If the zip is missing from a release, HACS can't download that version. Run the workflow again from the **Actions** tab (*Release* → *Run workflow*) with the tag, or with `gh workflow run release.yml -f tag=v<version>`. It replaces the file if it's already there.
 
 ### Secret scanning (optional)

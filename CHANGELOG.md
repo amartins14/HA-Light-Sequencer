@@ -3,6 +3,7 @@
 ## 0.9.3 (2026-12-22)
 
 - **Releases carry their own download.** Each GitHub release now has a `light_sequencer.zip`, and HACS installs and updates from it. Nothing in the integration itself changes.
+- **Releases can be checked.** `python scripts/verify_release.py` confirms that a release's zip matches the checked-out code.
 
 ## 0.9.2 (2026-12-12)
 
