@@ -1,5 +1,5 @@
 """Shared constants."""
 DOMAIN = "light_sequencer"
-VERSION = "0.9.4"
+VERSION = "0.9.5"
 PANEL_URL = "light-sequencer"
 ASSETS = "/light-sequencer-assets"
