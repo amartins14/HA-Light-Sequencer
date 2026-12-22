@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.9.4
+## 0.9.4 (2026-12-22)
 
-- In ws_state, filter layout.plans for non-admins to plan keys the user can see, and extend the test_ha guest assertions.
+- **Floor plans only for what you can see.** Users who are not administrators now only get the floor plans that contain a light they can see; other plans are no longer sent to them.
 
 ## 0.9.3 (2026-12-22)
 
