@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.4 (2026-12-22)
+
+- **Floor plans only for what you can see.** Users who are not administrators now only get the floor plans that contain a light they can see; other plans are no longer sent to them.
+
 ## 0.9.3 (2026-12-22)
 
 - **Releases carry their own download.** Each GitHub release now has a `light_sequencer.zip`, and HACS installs and updates from it. Nothing in the integration itself changes.
